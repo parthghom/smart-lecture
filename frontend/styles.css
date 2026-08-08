@@ -1,0 +1,4 @@
+body { font-family: system-ui, sans-serif; max-width: 700px; margin: 40px auto; padding: 0 16px; }
+button { padding: 10px 18px; font-size: 15px; margin-right: 8px; cursor: pointer; }
+#status { margin: 12px 0; font-weight: 600; }
+#transcript { border: 1px solid #ddd; border-radius: 8px; padding: 16px; min-height: 200px; white-space: pre-wrap; line-height: 1.5; }

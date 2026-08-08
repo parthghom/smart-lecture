@@ -1,0 +1,10 @@
+# Ignore virtual environments
+backend/.venv/
+.venv/
+
+# Ignore cache files
+__pycache__/
+*.pyc
+
+# Ignore environment variables (keep secrets safe)
+.env
