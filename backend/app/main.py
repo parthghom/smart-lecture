@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import ALLOWED_ORIGINS, WHISPER_MODEL_SIZE
-from app.routers import transcribe_ws
+from app.routers import transcribe_ws, subjects, materials
 
 app = FastAPI(title="SmartLecture AI")
 
@@ -23,6 +23,8 @@ app.add_middleware(
 )
 
 app.include_router(transcribe_ws.router)
+app.include_router(subjects.router)
+app.include_router(materials.router)
 
 
 @app.get("/health")

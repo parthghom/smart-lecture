@@ -1,0 +1,58 @@
+const API_BASE = "http://localhost:8000/api";
+
+async function request(path, options = {}) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  if (!res.ok) {
+    throw new Error(`API ${path} failed: ${res.status}`);
+  }
+  return res.json();
+}
+
+export const api = {
+  getSubjects: () => request("/subjects"),
+  createSubject: (name) =>
+    request("/subjects", { method: "POST", body: JSON.stringify({ name }) }),
+  createLecture: (subjectId, title) =>
+    request(`/subjects/${subjectId}/lectures`, {
+      method: "POST",
+      body: JSON.stringify({ title }),
+    }),
+  getLecture: (lectureId) => request(`/lectures/${lectureId}`),
+  renameLecture: (lectureId, title) =>
+    request(`/lectures/${lectureId}/title`, {
+      method: "PATCH",
+      body: JSON.stringify({ title }),
+    }),
+  updateLectureDuration: (lectureId, durationSeconds) =>
+    request(`/lectures/${lectureId}/duration`, {
+      method: "PATCH",
+      body: JSON.stringify({ duration_seconds: durationSeconds }),
+    }),
+
+  getMaterialsPanel: (subjectId) => request(`/subjects/${subjectId}/materials-panel`),
+
+  uploadSubjectMaterial: async (subjectId, file) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await fetch(`${API_BASE}/subjects/${subjectId}/materials`, {
+      method: "POST",
+      body: formData,
+    });
+    if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
+    return res.json();
+  },
+
+  uploadLectureMaterial: async (lectureId, file) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await fetch(`${API_BASE}/lectures/${lectureId}/materials`, {
+      method: "POST",
+      body: formData,
+    });
+    if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
+    return res.json();
+  },
+};

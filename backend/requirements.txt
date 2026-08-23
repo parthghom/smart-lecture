@@ -1,56 +1,6 @@
-# SmartLecture AI
-
-## Structure
-
-```
-smartlecture/
-├── backend/
-│   ├── app/
-│   │   ├── main.py                    # FastAPI app creation + router wiring only
-│   │   ├── config.py                  # all tunable settings in one place
-│   │   ├── routers/
-│   │   │   └── transcribe_ws.py       # /ws/transcribe — connection handling, delegates to services
-│   │   ├── services/
-│   │   │   ├── audio_service.py       # ffmpeg webm -> wav conversion
-│   │   │   ├── whisper_service.py     # Faster-Whisper model load + transcribe()
-│   │   │   ├── diarization_service.py # (placeholder) pyannote speaker ID — next step
-│   │   │   └── rag_service.py         # (placeholder) FAISS retrieval — later step
-│   │   └── utils/
-│   │       └── logger.py
-│   ├── requirements.txt
-│   └── .env.example
-├── frontend/
-│   ├── index.html
-│   └── app.js
-└── README.md
-```
-
-## Why this layout
-
-- **routers/** only handle request/connection lifecycle (accept, receive, send, disconnect). No business logic.
-- **services/** hold the actual logic (audio conversion, transcription, diarization, retrieval). Each is independently testable and swappable — e.g. swapping Faster-Whisper for another STT engine only touches `whisper_service.py`.
-- **config.py** centralizes constants so tuning doesn't mean hunting through multiple files.
-- Placeholder service files (`diarization_service.py`, `rag_service.py`) exist now so future features have an obvious home and the router doesn't need restructuring later — you just fill in the function bodies and call them from the router.
-
-## Run it
-
-```bash
-cd backend
-pip install -r requirements.txt
-sudo apt install ffmpeg
-uvicorn app.main:app --reload --port 8000
-```
-
-```bash
-cd frontend
-python -m http.server 5500
-```
-
-Open `http://localhost:5500` in Chrome, click **Start Lecture**, and select the lecture tab with "Share tab audio" checked.
-
-## Next steps
-
-1. Implement `diarization_service.py` with pyannote.audio (teacher voice enrollment + verification per chunk).
-2. Implement `rag_service.py` (Sentence Transformers + FAISS) once course material upload is in place.
-3. Add a `models/` folder for Pydantic schemas once the API surface grows beyond one WebSocket route.
-4. Add PostgreSQL models (SQLAlchemy) under `app/db/` when persistence (transcripts, notes, uploaded materials) is needed.
+fastapi
+uvicorn[standard]
+faster-whisper
+python-multipart
+supabase
+python-dotenv
