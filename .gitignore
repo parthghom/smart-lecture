@@ -1,11 +1,14 @@
-# Ignore virtual environments
+# Python virtual environments
 backend/.venv/
 .venv/
 backend/venv/
 
-# Ignore cache files
+# Python cache
 __pycache__/
 *.pyc
 
-# Ignore environment variables (keep secrets safe)
+# Environment variables
 .env
+
+# Node.js dependencies
+frontend/node_modules/
