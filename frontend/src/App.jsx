@@ -6,6 +6,7 @@ import Sidebar from "./components/Sidebar";
 import TopBar from "./components/TopBar";
 import TranscriptPanel from "./components/TranscriptPanel";
 import UploadsPanel from "./components/UploadsPanel";
+import ConfirmModal from "./components/ConfirmModal";
 
 function App() {
   const [subjects, setSubjects] = useState([]);
@@ -14,6 +15,17 @@ function App() {
   const [activeLectureTitle, setActiveLectureTitle] = useState("");
   const [uploadsExpanded, setUploadsExpanded] = useState(false);
   const [materialsRefreshToken, setMaterialsRefreshToken] = useState(0);
+
+  const [modalConfig, setModalConfig] = useState({
+    isOpen: false,
+    title: "",
+    message: "",
+    onConfirm: () => {},
+  });
+
+  const closeModal = () => {
+    setModalConfig((prev) => ({ ...prev, isOpen: false }));
+  };
 
   // Sidebar visibility is DERIVED from two independent flags, matching a
   // standard hover-to-peek / click-to-pin dock pattern:
@@ -98,6 +110,72 @@ function App() {
     setActiveSubjectId(created.id);
   };
 
+  const handleRenameLecture = async (lectureId, newTitle) => {
+    await api.renameLecture(lectureId, newTitle);
+    await refreshSubjects();
+    if (lectureId === activeLectureId) {
+      setActiveLectureTitle(newTitle);
+    }
+  };
+
+  const handleRenameSubject = async (subjectId, newName) => {
+    await api.renameSubject(subjectId, newName);
+    await refreshSubjects();
+  };
+
+  const handleDeleteLectureClick = (lec) => {
+    if (isRecording) return;
+    setModalConfig({
+      isOpen: true,
+      title: "Delete Lecture",
+      message: `Are you sure you want to delete "${lec.title}"? This will delete all associated transcript entries and course material files. This action cannot be undone.`,
+      onConfirm: async () => {
+        closeModal();
+        try {
+          await api.deleteLecture(lec.id);
+          if (activeLectureId === lec.id) {
+            setActiveLectureId(null);
+            setActiveLectureTitle("");
+          }
+          await refreshSubjects();
+        } catch (err) {
+          console.error("Failed to delete lecture:", err);
+          alert("Failed to delete lecture.");
+        }
+      },
+    });
+  };
+
+  const handleDeleteSubjectClick = (sub) => {
+    if (isRecording) return;
+    setModalConfig({
+      isOpen: true,
+      title: "Delete Subject",
+      message: `Are you sure you want to delete the subject "${sub.name}"? This will also delete ALL lectures and course material files belonging to this subject. This action cannot be undone.`,
+      onConfirm: async () => {
+        closeModal();
+        try {
+          await api.deleteSubject(sub.id);
+          if (activeSubjectId === sub.id) {
+            setActiveSubjectId(null);
+            setActiveLectureId(null);
+            setActiveLectureTitle("");
+          } else {
+            const belonged = sub.lectures?.some((l) => l.id === activeLectureId);
+            if (belonged) {
+              setActiveLectureId(null);
+              setActiveLectureTitle("");
+            }
+          }
+          await refreshSubjects();
+        } catch (err) {
+          console.error("Failed to delete subject:", err);
+          alert("Failed to delete subject.");
+        }
+      },
+    });
+  };
+
   const handleStart = async () => {
     if (!activeLectureId) {
       alert("Open a subject and create a lecture first, then hit Start.");
@@ -136,6 +214,11 @@ function App() {
           onSelectLecture={handleSelectLecture}
           onNewLecture={handleNewLecture}
           onNewSubject={handleNewSubject}
+          onRenameLecture={handleRenameLecture}
+          onRenameSubject={handleRenameSubject}
+          onDeleteSubject={handleDeleteSubjectClick}
+          onDeleteLecture={handleDeleteLectureClick}
+          isRecording={isRecording}
         />
       </div>
 
@@ -167,8 +250,17 @@ function App() {
           refreshToken={materialsRefreshToken}
         />
       </div>
+
+      <ConfirmModal
+        isOpen={modalConfig.isOpen}
+        title={modalConfig.title}
+        message={modalConfig.message}
+        onConfirm={modalConfig.onConfirm}
+        onCancel={closeModal}
+      />
     </div>
   );
 }
+
 
 export default App;

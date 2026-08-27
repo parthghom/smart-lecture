@@ -31,6 +31,19 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify({ duration_seconds: durationSeconds }),
     }),
+  renameSubject: (subjectId, name) =>
+    request(`/subjects/${subjectId}/name`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    }),
+  deleteLecture: (lectureId) =>
+    request(`/lectures/${lectureId}`, {
+      method: "DELETE",
+    }),
+  deleteSubject: (subjectId) =>
+    request(`/subjects/${subjectId}`, {
+      method: "DELETE",
+    }),
 
   getMaterialsPanel: (subjectId) => request(`/subjects/${subjectId}/materials-panel`),
 

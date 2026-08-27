@@ -30,8 +30,13 @@ class RenameLectureRequest(BaseModel):
     title: str
 
 
+class RenameSubjectRequest(BaseModel):
+    name: str
+
+
 class UpdateDurationRequest(BaseModel):
     duration_seconds: int
+
 
 
 @router.get("/subjects")
@@ -83,3 +88,24 @@ async def patch_lecture_title(lecture_id: int, body: RenameLectureRequest):
 async def patch_lecture_duration(lecture_id: int, body: UpdateDurationRequest):
     db.update_lecture_duration(lecture_id, body.duration_seconds)
     return {"ok": True}
+
+
+@router.patch("/subjects/{subject_id}/name")
+async def patch_subject_name(subject_id: int, body: RenameSubjectRequest):
+    name = body.name.strip()
+    if not name:
+        raise HTTPException(400, "Subject name cannot be empty")
+    db.rename_subject(subject_id, name)
+    return {"ok": True}
+
+
+@router.delete("/lectures/{lecture_id}")
+async def delete_lecture(lecture_id: int):
+    db.delete_lecture(lecture_id)
+    return {"ok": True}
+
+
+@router.delete("/subjects/{subject_id}")
+async def delete_subject(subject_id: int):
+    db.delete_subject(subject_id)
+    return {"ok": True}

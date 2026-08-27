@@ -58,7 +58,7 @@ def create_lecture(subject_id: int, title: str):
         .insert({"subject_id": subject_id, "title": title, "transcript": []})
         .execute()
     )
-    return res.data[0]
+    return res.data[0]["id"]
 
 
 def get_lecture(lecture_id: int):
@@ -203,3 +203,52 @@ def list_all_materials_for_subject(subject_id: int):
             {**lec, "materials": list_lecture_materials(lec["id"])}
         )
     return {"subject_materials": subject_materials, "lectures": lectures_with_materials}
+
+
+# ---------- Subject / Lecture Deletion & Renaming ----------
+
+def rename_subject(subject_id: int, name: str):
+    supabase.table("subjects").update({"name": name}).eq("id", subject_id).execute()
+
+
+def delete_lecture(lecture_id: int):
+    # 1. Fetch materials for this lecture
+    materials = list_lecture_materials(lecture_id)
+    storage_paths = [m["storage_path"] for m in materials if m.get("storage_path")]
+
+    # 2. Delete files from Supabase Storage
+    if storage_paths:
+        supabase.storage.from_(MATERIALS_BUCKET).remove(storage_paths)
+
+    # 3. Delete lecture_materials rows
+    supabase.table("lecture_materials").delete().eq("lecture_id", lecture_id).execute()
+
+    # 4. Delete the lecture row itself
+    supabase.table("lectures").delete().eq("id", lecture_id).execute()
+
+
+def delete_subject(subject_id: int):
+    # 1. Find all lectures belonging to the subject
+    lectures = (
+        supabase.table("lectures")
+        .select("id")
+        .eq("subject_id", subject_id)
+        .execute()
+        .data
+    )
+    for lec in lectures:
+        delete_lecture(lec["id"])
+
+    # 2. Fetch subject-level materials
+    materials = list_subject_materials(subject_id)
+    storage_paths = [m["storage_path"] for m in materials if m.get("storage_path")]
+
+    # 3. Delete subject files from Supabase Storage
+    if storage_paths:
+        supabase.storage.from_(MATERIALS_BUCKET).remove(storage_paths)
+
+    # 4. Delete subject_materials rows
+    supabase.table("subject_materials").delete().eq("subject_id", subject_id).execute()
+
+    # 5. Delete the subject row itself
+    supabase.table("subjects").delete().eq("id", subject_id).execute()
