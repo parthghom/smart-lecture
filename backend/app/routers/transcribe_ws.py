@@ -1,11 +1,10 @@
 """
 WebSocket route for live audio -> transcript streaming.
 
-Each incoming WebSocket message is a complete, self-contained WAV file.
-The client must connect with a lecture_id query param
-(ws://.../ws/transcribe?lecture_id=123) so every transcript chunk gets
-persisted against the right lecture record as it arrives — not just
-streamed into memory and lost on refresh.
+The client connects with `?lecture_id=` and authenticates by sending its
+Supabase access token as the first message. Every subsequent binary message is
+a self-contained WAV chunk that gets transcribed and persisted against the
+lecture (RLS scoped to the authenticated user).
 """
 
 import asyncio
@@ -13,11 +12,12 @@ import os
 import tempfile
 import uuid
 
-from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
 
 from app import supabase_client as db
-from app.services.whisper_service import transcribe_wav
+from app.auth import verify_token
 from app.services.transcript_merge import merge_transcripts
+from app.services.whisper_service import transcribe_wav
 from app.utils.logger import get_logger
 
 router = APIRouter()
@@ -27,11 +27,30 @@ logger = get_logger(__name__)
 @router.websocket("/ws/transcribe")
 async def transcribe_ws(websocket: WebSocket, lecture_id: int = Query(...)):
     await websocket.accept()
-    logger.info("Client connected for lecture_id=%s", lecture_id)
+
+    # First message is the Supabase access token; authenticate before streaming.
+    try:
+        token = await asyncio.wait_for(websocket.receive_text(), timeout=15)
+    except asyncio.TimeoutError:
+        await websocket.close(code=4401, reason="Authentication timed out")
+        return
+
+    try:
+        user_id = verify_token(token)
+    except HTTPException:
+        await websocket.close(code=4401, reason="Unauthorized")
+        return
+
+    client = db.get_user_client(token)
+    logger.info("Client connected user_id=%s lecture_id=%s", user_id, lecture_id)
+
+    # Confirm the lecture belongs to this user (RLS also enforces on every write).
+    if db.get_lecture(client, lecture_id) is None:
+        await websocket.close(code=4404, reason="Lecture not found")
+        return
 
     session_id = uuid.uuid4().hex
     work_dir = tempfile.mkdtemp(prefix=f"smartlecture_{session_id}_")
-
     previous_raw_text = ""
 
     try:
@@ -53,10 +72,12 @@ async def transcribe_ws(websocket: WebSocket, lecture_id: int = Query(...)):
 
             if display_text:
                 logger.info("Transcript chunk: %s", display_text)
-                # Diarization isn't implemented yet (see diarization_service.py),
-                # so every chunk is attributed to the teacher for now.
-                await asyncio.to_thread(db.append_transcript_entry, lecture_id, display_text, True)
-                await websocket.send_json({"type": "transcript", "text": display_text, "is_teacher": True})
+                await asyncio.to_thread(
+                    db.append_transcript_entry, client, lecture_id, display_text, True
+                )
+                await websocket.send_json(
+                    {"type": "transcript", "text": display_text, "is_teacher": True}
+                )
 
     except WebSocketDisconnect:
         logger.info("Client disconnected (lecture_id=%s)", lecture_id)

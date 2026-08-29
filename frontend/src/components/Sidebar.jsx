@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, Search, HelpCircle, Settings, FolderPlus, Check, X, ChevronRight, MoreHorizontal } from "lucide-react";
+import { Plus, Search, HelpCircle, Settings, FolderPlus, Check, X, ChevronRight, MoreHorizontal, LogOut } from "lucide-react";
 
 function formatDuration(seconds) {
   if (!seconds) return "—";
@@ -20,6 +20,8 @@ export default function Sidebar({
   onDeleteSubject,
   onDeleteLecture,
   isRecording,
+  onLogout,
+  userEmail,
 }) {
   const [isAddingSubject, setIsAddingSubject] = useState(false);
   const [newSubjectName, setNewSubjectName] = useState("");
@@ -341,11 +343,19 @@ export default function Sidebar({
           Settings
         </div>
         <div className="sidebar-account">
-          <div className="sidebar-account-avatar">P</div>
-          <div>
-            <div className="sidebar-account-name">Parth Ghom</div>
-            <div className="sidebar-account-email">parth.1251070216@vit.edu</div>
+          <div className="sidebar-account-avatar">
+            {userEmail?.[0]?.toUpperCase() || "U"}
           </div>
+          <div className="sidebar-account-meta">
+            <div className="sidebar-account-email">{userEmail || "Signed in"}</div>
+          </div>
+          <button
+            className="sidebar-icon-btn logout-btn"
+            onClick={onLogout}
+            title="Log out"
+          >
+            <LogOut size={15} />
+          </button>
         </div>
       </div>
     </aside>

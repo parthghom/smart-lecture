@@ -1,9 +1,21 @@
+import { supabase } from "./lib/supabase";
+
 const API_BASE = "http://localhost:8000/api";
+
+async function authHeaders() {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 
 async function request(path, options = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json" },
     ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(await authHeaders()),
+      ...(options.headers || {}),
+    },
   });
   if (!res.ok) {
     throw new Error(`API ${path} failed: ${res.status}`);
@@ -37,21 +49,19 @@ export const api = {
       body: JSON.stringify({ name }),
     }),
   deleteLecture: (lectureId) =>
-    request(`/lectures/${lectureId}`, {
-      method: "DELETE",
-    }),
+    request(`/lectures/${lectureId}`, { method: "DELETE" }),
   deleteSubject: (subjectId) =>
-    request(`/subjects/${subjectId}`, {
-      method: "DELETE",
-    }),
+    request(`/subjects/${subjectId}`, { method: "DELETE" }),
 
-  getMaterialsPanel: (subjectId) => request(`/subjects/${subjectId}/materials-panel`),
+  getMaterialsPanel: (subjectId) =>
+    request(`/subjects/${subjectId}/materials-panel`),
 
   uploadSubjectMaterial: async (subjectId, file) => {
     const formData = new FormData();
     formData.append("file", file);
     const res = await fetch(`${API_BASE}/subjects/${subjectId}/materials`, {
       method: "POST",
+      headers: { ...(await authHeaders()) },
       body: formData,
     });
     if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
@@ -63,6 +73,7 @@ export const api = {
     formData.append("file", file);
     const res = await fetch(`${API_BASE}/lectures/${lectureId}/materials`, {
       method: "POST",
+      headers: { ...(await authHeaders()) },
       body: formData,
     });
     if (!res.ok) throw new Error(`Upload failed: ${res.status}`);

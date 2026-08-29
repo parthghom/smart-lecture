@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback } from "react";
 import { PanelLeft } from "lucide-react";
 import { useTranscriptSocket } from "./hooks/useTranscriptSocket";
 import { api } from "./api";
+import { useAuth } from "./auth/AuthProvider";
+import AuthPage from "./pages/AuthPage";
 import Sidebar from "./components/Sidebar";
 import TopBar from "./components/TopBar";
 import TranscriptPanel from "./components/TranscriptPanel";
@@ -9,6 +11,8 @@ import UploadsPanel from "./components/UploadsPanel";
 import ConfirmModal from "./components/ConfirmModal";
 
 function App() {
+  const { loading, session, signOut, user } = useAuth();
+
   const [subjects, setSubjects] = useState([]);
   const [activeSubjectId, setActiveSubjectId] = useState(null);
   const [activeLectureId, setActiveLectureId] = useState(null);
@@ -62,13 +66,14 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (!session) return;
     refreshSubjects().catch((err) => console.error("Failed to load subjects:", err));
-  }, [refreshSubjects]);
+  }, [refreshSubjects, session]);
 
   useEffect(() => {
-    if (!isRecording) loadLecture(activeLectureId);
+    if (!session || !isRecording) loadLecture(activeLectureId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeLectureId]);
+  }, [activeLectureId, session]);
 
   const handleSelectSubject = (subjectId) => {
     setActiveSubjectId(subjectId);
@@ -189,6 +194,29 @@ function App() {
     setTimeout(refreshSubjects, 300);
   };
 
+  const handleLogout = async () => {
+    await signOut();
+    setSubjects([]);
+    setActiveSubjectId(null);
+    setActiveLectureId(null);
+    setActiveLectureTitle("");
+    setUploadsExpanded(false);
+  };
+
+  if (loading) {
+    return (
+      <div className="auth-screen">
+        <div className="auth-card">
+          <p className="auth-subtitle">Loading…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!session) {
+    return <AuthPage />;
+  }
+
   return (
     <div className={`app-shell ${sidebarOpen ? "" : "sidebar-collapsed"}`}>
       <button
@@ -219,6 +247,8 @@ function App() {
           onDeleteSubject={handleDeleteSubjectClick}
           onDeleteLecture={handleDeleteLectureClick}
           isRecording={isRecording}
+          onLogout={handleLogout}
+          userEmail={user?.email}
         />
       </div>
 

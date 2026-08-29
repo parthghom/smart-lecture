@@ -1,5 +1,6 @@
 import { useRef, useState, useCallback } from "react";
 import { api } from "../api";
+import { supabase } from "../lib/supabase";
 
 const WS_BASE = "ws://localhost:8000/ws/transcribe";
 const WINDOW_MS = 5000;   // how often we send a window to the backend
@@ -207,11 +208,15 @@ export function useTranscriptSocket() {
         // partially-recorded session) so new chunks append, not overwrite.
         await loadLecture(lectureId);
 
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData.session?.access_token;
+
         const socket = new WebSocket(`${WS_BASE}?lecture_id=${lectureId}`);
         socket.binaryType = "arraybuffer";
         socketRef.current = socket;
 
         socket.onopen = () => {
+          if (token) socket.send(token); // authenticate before streaming audio
           setStatus("Connected — listening...");
           beginRecording();
         };
