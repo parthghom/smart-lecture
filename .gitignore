@@ -12,3 +12,5 @@ __pycache__/
 
 # Node.js dependencies
 frontend/node_modules/
+# Frontend build output
+frontend/dist/
