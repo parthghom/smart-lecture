@@ -10,6 +10,7 @@ export default function TranscriptPanel({
   activeLectureId,
   onOpenUploads,
   onMaterialUploaded,
+  userName,
 }) {
   const fileInputRef = useRef(null);
 
@@ -40,7 +41,7 @@ export default function TranscriptPanel({
               <Mic size={22} strokeWidth={2} />
             </div>
             <h1 className="welcome-title">
-              Welcome back, <span className="accent-word">Parth</span>.
+              Welcome back, <span className="accent-word">{userName}</span>.
             </h1>
             <p className="hero-subtitle">
               Pick a lecture from the sidebar, or open a subject and create a new one to get

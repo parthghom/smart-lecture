@@ -29,12 +29,53 @@ def get_user_client(access_token: str) -> Client:
     )
 
 
+# ---------- Owner-scoped helpers (application-layer authorization) ----------
+#
+# Row-level security is the primary boundary; these helpers are defense in
+# depth so a dropped or misconfigured policy cannot expose another user's data.
+# Every function returns None/False both when the row does not exist AND when
+# it belongs to someone else, so callers cannot distinguish the two cases and
+# no ownership information is leaked.
+
+def get_owned_subject(client: Client, user_id: str, subject_id: int):
+    """Return the subject only if it exists and is owned by ``user_id``."""
+    res = (
+        client.table("subjects")
+        .select("*")
+        .eq("id", subject_id)
+        .eq("user_id", user_id)
+        .execute()
+    )
+    return res.data[0] if res.data else None
+
+
+def subject_owned_by_user(client: Client, user_id: str, subject_id: int) -> bool:
+    return get_owned_subject(client, user_id, subject_id) is not None
+
+
+def get_owned_lecture(client: Client, user_id: str, lecture_id: int):
+    """Return the lecture only if its parent subject is owned by ``user_id``."""
+    res = (
+        client.table("lectures")
+        .select("*")
+        .eq("id", lecture_id)
+        .execute()
+    )
+    if not res.data:
+        return None
+    lecture = res.data[0]
+    if not subject_owned_by_user(client, user_id, lecture.get("subject_id")):
+        return None
+    return lecture
+
+
 # ---------- Subjects ----------
 
-def list_subjects_with_lectures(client: Client):
+def list_subjects_with_lectures(client: Client, user_id: str):
     subjects = (
         client.table("subjects")
         .select("*")
+        .eq("user_id", user_id)
         .order("created_at", desc=False)
         .execute()
         .data
@@ -103,6 +144,47 @@ def count_lectures_for_subject(client: Client, subject_id: int) -> int:
         .execute()
     )
     return res.count or 0
+
+
+# ---------- Owner-scoped lecture operations ----------
+
+def create_lecture_for_user(client: Client, user_id: str, subject_id: int, title: str):
+    """Create a lecture only if the parent subject belongs to ``user_id``."""
+    if not subject_owned_by_user(client, user_id, subject_id):
+        return None
+    return create_lecture(client, subject_id, title)
+
+
+def rename_lecture_for_user(client: Client, user_id: str, lecture_id: int, title: str) -> bool:
+    if get_owned_lecture(client, user_id, lecture_id) is None:
+        return False
+    rename_lecture(client, lecture_id, title)
+    return True
+
+
+def update_lecture_duration_for_user(
+    client: Client, user_id: str, lecture_id: int, duration_seconds: int
+) -> bool:
+    if get_owned_lecture(client, user_id, lecture_id) is None:
+        return False
+    update_lecture_duration(client, lecture_id, duration_seconds)
+    return True
+
+
+def append_transcript_entry_for_user(
+    client: Client, user_id: str, lecture_id: int, text: str, is_teacher: bool
+) -> bool:
+    if get_owned_lecture(client, user_id, lecture_id) is None:
+        return False
+    append_transcript_entry(client, lecture_id, text, is_teacher)
+    return True
+
+
+def delete_lecture_for_user(client: Client, user_id: str, lecture_id: int) -> bool:
+    if get_owned_lecture(client, user_id, lecture_id) is None:
+        return False
+    delete_lecture(client, lecture_id)
+    return True
 
 
 # ---------- Materials (subject-level and lecture-level file uploads) ----------
@@ -200,6 +282,47 @@ def list_all_materials_for_subject(client: Client, subject_id: int):
             {**lec, "materials": list_lecture_materials(client, lec["id"])}
         )
     return {"subject_materials": subject_materials, "lectures": lectures_with_materials}
+
+
+# ---------- Owner-scoped deletion & renaming ----------
+
+def rename_subject_for_user(client: Client, user_id: str, subject_id: int, name: str) -> bool:
+    if not subject_owned_by_user(client, user_id, subject_id):
+        return False
+    rename_subject(client, subject_id, name)
+    return True
+
+
+def delete_subject_for_user(client: Client, user_id: str, subject_id: int) -> bool:
+    if not subject_owned_by_user(client, user_id, subject_id):
+        return False
+    delete_subject(client, subject_id)
+    return True
+
+
+# ---------- Owner-scoped material access ----------
+
+def add_subject_material_for_user(
+    client: Client, user_id: str, subject_id: int, filename: str, file_bytes: bytes
+):
+    if not subject_owned_by_user(client, user_id, subject_id):
+        return None
+    return add_subject_material(client, subject_id, filename, file_bytes)
+
+
+def add_lecture_material_for_user(
+    client: Client, user_id: str, lecture_id: int, filename: str, file_bytes: bytes
+):
+    if get_owned_lecture(client, user_id, lecture_id) is None:
+        return None
+    return add_lecture_material(client, lecture_id, filename, file_bytes)
+
+
+def list_all_materials_for_subject_for_user(client: Client, user_id: str, subject_id: int):
+    """Return the materials panel, or None if the subject is not the caller's."""
+    if not subject_owned_by_user(client, user_id, subject_id):
+        return None
+    return list_all_materials_for_subject(client, subject_id)
 
 
 # ---------- Subject / Lecture Deletion & Renaming ----------

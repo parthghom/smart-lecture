@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from supabase import Client
 
 from app import supabase_client as db
-from app.auth import get_db
+from app.auth import CurrentUser, get_current_user, get_db
 from app.utils.logger import get_logger
 
 router = APIRouter(prefix="/api")
@@ -27,14 +27,21 @@ async def _read_and_validate(file: UploadFile) -> bytes:
 async def upload_subject_material(
     subject_id: int,
     file: UploadFile = File(...),
+    user: CurrentUser = Depends(get_current_user),
     client: Client = Depends(get_db),
 ):
+    if not db.subject_owned_by_user(client, user.id, subject_id):
+        raise HTTPException(404, "Subject not found")
     contents = await _read_and_validate(file)
     try:
-        material = db.add_subject_material(client, subject_id, file.filename, contents)
+        material = db.add_subject_material_for_user(
+            client, user.id, subject_id, file.filename, contents
+        )
     except Exception as e:
         logger.error("Subject material upload failed: %s", e)
         raise HTTPException(500, "Upload failed")
+    if material is None:
+        raise HTTPException(404, "Subject not found")
     return material
 
 
@@ -42,17 +49,31 @@ async def upload_subject_material(
 async def upload_lecture_material(
     lecture_id: int,
     file: UploadFile = File(...),
+    user: CurrentUser = Depends(get_current_user),
     client: Client = Depends(get_db),
 ):
+    if db.get_owned_lecture(client, user.id, lecture_id) is None:
+        raise HTTPException(404, "Lecture not found")
     contents = await _read_and_validate(file)
     try:
-        material = db.add_lecture_material(client, lecture_id, file.filename, contents)
+        material = db.add_lecture_material_for_user(
+            client, user.id, lecture_id, file.filename, contents
+        )
     except Exception as e:
         logger.error("Lecture material upload failed: %s", e)
         raise HTTPException(500, "Upload failed")
+    if material is None:
+        raise HTTPException(404, "Lecture not found")
     return material
 
 
 @router.get("/subjects/{subject_id}/materials-panel")
-async def get_materials_panel(subject_id: int, client: Client = Depends(get_db)):
-    return db.list_all_materials_for_subject(client, subject_id)
+async def get_materials_panel(
+    subject_id: int,
+    user: CurrentUser = Depends(get_current_user),
+    client: Client = Depends(get_db),
+):
+    panel = db.list_all_materials_for_subject_for_user(client, user.id, subject_id)
+    if panel is None:
+        raise HTTPException(404, "Subject not found")
+    return panel

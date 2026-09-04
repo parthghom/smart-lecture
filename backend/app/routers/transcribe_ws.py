@@ -44,8 +44,10 @@ async def transcribe_ws(websocket: WebSocket, lecture_id: int = Query(...)):
     client = db.get_user_client(token)
     logger.info("Client connected user_id=%s lecture_id=%s", user_id, lecture_id)
 
-    # Confirm the lecture belongs to this user (RLS also enforces on every write).
-    if db.get_lecture(client, lecture_id) is None:
+    # Confirm the lecture belongs to this user. Ownership is now verified in
+    # the application layer as well as by RLS, so a dropped policy cannot let a
+    # caller stream into someone else's lecture.
+    if db.get_owned_lecture(client, user_id, lecture_id) is None:
         await websocket.close(code=4404, reason="Lecture not found")
         return
 
@@ -73,7 +75,12 @@ async def transcribe_ws(websocket: WebSocket, lecture_id: int = Query(...)):
             if display_text:
                 logger.info("Transcript chunk: %s", display_text)
                 await asyncio.to_thread(
-                    db.append_transcript_entry, client, lecture_id, display_text, True
+                    db.append_transcript_entry_for_user,
+                    client,
+                    user_id,
+                    lecture_id,
+                    display_text,
+                    True,
                 )
                 await websocket.send_json(
                     {"type": "transcript", "text": display_text, "is_teacher": True}

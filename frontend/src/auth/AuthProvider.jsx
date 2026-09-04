@@ -27,6 +27,11 @@ export function AuthProvider({ children }) {
     signIn: (email, password) =>
       supabase.auth.signInWithPassword({ email, password }),
     signUp: (email, password) => supabase.auth.signUp({ email, password }),
+    // Supabase-hosted Google OAuth. Deliberately no `redirectTo`: the client
+    // uses the implicit flow, so Supabase returns the session in the URL
+    // fragment at the Site URL and `detectSessionInUrl` consumes it here.
+    signInWithGoogle: () =>
+      supabase.auth.signInWithOAuth({ provider: "google" }),
     signOut: () => supabase.auth.signOut(),
   };
 

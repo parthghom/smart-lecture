@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { PanelLeft } from "lucide-react";
 import { useTranscriptSocket } from "./hooks/useTranscriptSocket";
 import { api } from "./api";
 import { useAuth } from "./auth/AuthProvider";
+import { getDisplayName } from "./lib/displayName";
 import AuthPage from "./pages/AuthPage";
 import Sidebar from "./components/Sidebar";
 import TopBar from "./components/TopBar";
@@ -56,14 +57,36 @@ function App() {
   const handleHoverEnter = () => setHovering(true);
   const handleHoverLeave = () => setHovering(false);
 
-  const { status, transcript, startLecture, stopLecture, loadLecture } = useTranscriptSocket();
+  const { status, transcript, startLecture, stopLecture, loadLecture, resetTranscript } =
+    useTranscriptSocket();
   const isRecording = status === "Connected — listening...";
+
+  // Single source of truth for the displayed name, shared with the sidebar.
+  const displayName = getDisplayName(user);
 
   const refreshSubjects = useCallback(async () => {
     const data = await api.getSubjects();
     setSubjects(data);
     return data;
   }, []);
+
+  // Safety net for a user switch that does not go through handleLogout (e.g.
+  // the session is replaced directly). Any change of user id drops every piece
+  // of user-specific state before the new user's data is fetched, so User B can
+  // never inherit User A's subjects, selection, or transcript.
+  const currentUserId = session?.user?.id ?? null;
+  const lastUserIdRef = useRef(currentUserId);
+  useEffect(() => {
+    if (lastUserIdRef.current === currentUserId) return;
+    lastUserIdRef.current = currentUserId;
+    setSubjects([]);
+    setActiveSubjectId(null);
+    setActiveLectureId(null);
+    setActiveLectureTitle("");
+    setUploadsExpanded(false);
+    setMaterialsRefreshToken(0);
+    resetTranscript();
+  }, [currentUserId, resetTranscript]);
 
   useEffect(() => {
     if (!session) return;
@@ -201,6 +224,10 @@ function App() {
     setActiveLectureId(null);
     setActiveLectureTitle("");
     setUploadsExpanded(false);
+    setMaterialsRefreshToken(0);
+    // Transcript lives in useTranscriptSocket, so it must be cleared explicitly
+    // or the next user would briefly see the previous user's transcript.
+    resetTranscript();
   };
 
   if (loading) {
@@ -269,6 +296,7 @@ function App() {
             onStart={handleStart}
             onOpenUploads={setUploadsExpanded}
             onMaterialUploaded={() => setMaterialsRefreshToken((t) => t + 1)}
+            userName={displayName}
           />
         </div>
 

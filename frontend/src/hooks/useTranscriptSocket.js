@@ -246,5 +246,14 @@ export function useTranscriptSocket() {
     [beginRecording, loadLecture, stopLecture]
   );
 
-  return { status, transcript, startLecture, stopLecture, loadLecture };
+  /**
+   * Drop all transcript/status state without touching the network. Used on
+   * logout and on user switch so User B never sees User A's transcript.
+   */
+  const resetTranscript = useCallback(() => {
+    setTranscript([]);
+    setStatus("Idle");
+  }, []);
+
+  return { status, transcript, startLecture, stopLecture, loadLecture, resetTranscript };
 }
