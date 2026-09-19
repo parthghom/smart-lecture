@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, BookOpen, RefreshCw, Sparkles } from "lucide-react";
+import { AlertCircle, BookOpen, FileText, RefreshCw, Sparkles } from "lucide-react";
 import { api } from "../api";
 
 function evidenceCount(transcript) {
@@ -12,14 +12,14 @@ function EvidenceRefs({ ids, onShowEvidence }) {
   if (!Array.isArray(ids) || ids.length === 0) return null;
 
   return (
-    <span className="notes-evidence-list" aria-label="Transcript evidence">
+    <span className="notes-evidence-list" aria-label="Lecture references">
       {ids.map((evidenceId) => (
         <button
           key={evidenceId}
           type="button"
           className="notes-evidence-chip"
           onClick={() => onShowEvidence(evidenceId)}
-          title={`Show transcript evidence ${evidenceId}`}
+          title={`Open lecture reference ${evidenceId}`}
         >
           {evidenceId}
         </button>
@@ -128,7 +128,7 @@ export default function SmartNotesPanel({
         <div className="notes-empty-state">
           <BookOpen size={24} />
           <h2>Select a lecture first</h2>
-          <p>Smart Notes are saved separately for each lecture.</p>
+          <p>Your Smart Notes are organised separately for every lecture.</p>
         </div>
       </div>
     );
@@ -139,16 +139,19 @@ export default function SmartNotesPanel({
   return (
     <div className="smart-notes-scroll">
       <div className="notes-toolbar">
-        <div>
-          <div className="notes-title-row">
-            <Sparkles size={18} />
-            <h2>Smart Notes</h2>
-            <span className="notes-grounding-badge">Transcript grounded</span>
+        <div className="notes-title-lockup">
+          <span className="notes-title-icon" aria-hidden="true">
+            <Sparkles size={20} />
+          </span>
+          <div>
+            <div className="notes-title-row">
+              <h2>Smart Notes</h2>
+              <span className="notes-grounding-badge">Curriculum grounded</span>
+            </div>
+            <p className="notes-toolbar-subtext">
+              Clear summaries, key concepts, and revision-ready insights from every lecture.
+            </p>
           </div>
-          <p className="notes-toolbar-subtext">
-            Uses only saved transcript evidence. Course materials are not included in this first
-            version.
-          </p>
         </div>
 
         <button
@@ -168,33 +171,30 @@ export default function SmartNotesPanel({
         </button>
       </div>
 
-      <div className="notes-privacy-notice">
-        Generation sends this lecture’s transcript to the Groq API configured by your backend. The
-        API key remains on the backend and is never sent to the browser.
-      </div>
-
       {isCaptureActive && (
         <div className="notes-inline-message">
-          Stop the active lecture before generating notes so the transcript snapshot is complete.
+          Finish the active lecture before generating notes so every new idea is included.
         </div>
       )}
 
       {transcriptEntryCount === 0 && !loading && (
         <div className="notes-empty-state compact">
           <BookOpen size={22} />
-          <h2>No transcript evidence yet</h2>
-          <p>Record the lecture first, then generate evidence-linked notes.</p>
+          <h2>No lecture content yet</h2>
+          <p>Record the lecture first, then turn it into clear, revision-ready notes.</p>
         </div>
       )}
 
-      {loading && <div className="notes-loading">Loading saved note versions…</div>}
+      {loading && <div className="notes-loading">Loading your saved notes…</div>}
 
       {generating && (
         <div className="notes-generating-card" role="status" aria-live="polite">
-          <RefreshCw size={18} className="spin" />
+          <span className="notes-generating-icon">
+            <RefreshCw size={18} className="spin" />
+          </span>
           <div>
-            <strong>Building grounded notes…</strong>
-            <span>Long transcripts may take a minute. Keep this page open.</span>
+            <strong>Preparing your Smart Notes…</strong>
+            <span>Long lectures may take a minute. Keep this page open.</span>
           </div>
         </div>
       )}
@@ -209,10 +209,10 @@ export default function SmartNotesPanel({
       {!loading && !content && transcriptEntryCount > 0 && !generating && !error && (
         <div className="notes-empty-state compact">
           <Sparkles size={22} />
-          <h2>Turn this transcript into study notes</h2>
+          <h2>Turn this lecture into Smart Notes</h2>
           <p>
-            Claims will link back to transcript blocks such as T1 and T2, so you can verify the
-            source.
+            Create a structured overview, key concepts, and helpful lecture references for quick
+            revision.
           </p>
         </div>
       )}
@@ -220,13 +220,16 @@ export default function SmartNotesPanel({
       {content && (
         <article className="notes-document">
           <div className="notes-version-bar">
-            <div>
-              <span className="notes-version-label">
-                {formatCreatedAt(selectedNote.created_at)}
+            <div className="notes-version-meta">
+              <span className="notes-version-icon" aria-hidden="true">
+                <FileText size={15} />
               </span>
-              <span className="notes-model-label">
-                {selectedNote.provider} · {selectedNote.model}
-              </span>
+              <div>
+                <span className="notes-version-kicker">Saved study note</span>
+                <span className="notes-version-label">
+                  {formatCreatedAt(selectedNote.created_at)}
+                </span>
+              </div>
             </div>
 
             {notes.length > 1 && (
@@ -247,17 +250,28 @@ export default function SmartNotesPanel({
           </div>
 
           <div className="notes-source-strip">
-            <span>{selectedNote.source_entry_count} transcript blocks</span>
-            <span>Language: {content.language || "same as transcript"}</span>
+            <span>
+              <BookOpen size={12} />
+              {selectedNote.source_entry_count} lecture moments
+            </span>
+            <span>Language · {content.language || "Same as lecture"}</span>
             {isStale && (
               <span className="notes-stale-label">
-                Transcript changed — generate a new version when ready
+                Lecture updated — generate a fresh version when ready
               </span>
             )}
           </div>
 
           <section className="notes-summary">
-            <h3>Lecture overview</h3>
+            <div className="notes-section-heading">
+              <span className="notes-section-icon featured" aria-hidden="true">
+                <Sparkles size={17} />
+              </span>
+              <div>
+                <span className="notes-section-eyebrow">At a glance</span>
+                <h3>Lecture overview</h3>
+              </div>
+            </div>
             <p>{content.summary?.text}</p>
             <EvidenceRefs
               ids={content.summary?.evidence_ids}
@@ -267,7 +281,15 @@ export default function SmartNotesPanel({
 
           {content.sections?.map((section, sectionIndex) => (
             <section className="notes-section" key={`${section.heading}-${sectionIndex}`}>
-              <h3>{section.heading}</h3>
+              <div className="notes-section-heading">
+                <span className="notes-section-number" aria-hidden="true">
+                  {String(sectionIndex + 1).padStart(2, "0")}
+                </span>
+                <div>
+                  <span className="notes-section-eyebrow">Core concept</span>
+                  <h3>{section.heading}</h3>
+                </div>
+              </div>
               <ul>
                 {section.points?.map((point, pointIndex) => (
                   <li key={`${sectionIndex}-${pointIndex}`}>
@@ -283,17 +305,30 @@ export default function SmartNotesPanel({
           ))}
 
           {content.key_terms?.length > 0 && (
-            <section className="notes-section">
-              <h3>Key terms</h3>
+            <section className="notes-section notes-key-terms-section">
+              <div className="notes-section-heading">
+                <span className="notes-section-icon" aria-hidden="true">
+                  <BookOpen size={17} />
+                </span>
+                <div>
+                  <span className="notes-section-eyebrow">Quick recall</span>
+                  <h3>Key terms</h3>
+                </div>
+              </div>
               <div className="notes-term-grid">
                 {content.key_terms.map((item, index) => (
                   <div className="notes-term-card" key={`${item.term}-${index}`}>
-                    <strong>{item.term}</strong>
-                    <p>{item.explanation}</p>
-                    <EvidenceRefs
-                      ids={item.evidence_ids}
-                      onShowEvidence={onShowEvidence}
-                    />
+                    <span className="notes-term-marker" aria-hidden="true">
+                      {index + 1}
+                    </span>
+                    <div className="notes-term-copy">
+                      <strong>{item.term}</strong>
+                      <p>{item.explanation}</p>
+                      <EvidenceRefs
+                        ids={item.evidence_ids}
+                        onShowEvidence={onShowEvidence}
+                      />
+                    </div>
                   </div>
                 ))}
               </div>
@@ -301,8 +336,16 @@ export default function SmartNotesPanel({
           )}
 
           {content.formulas?.length > 0 && (
-            <section className="notes-section">
-              <h3>Explicit formulas</h3>
+            <section className="notes-section notes-formulas-section">
+              <div className="notes-section-heading">
+                <span className="notes-section-icon" aria-hidden="true">
+                  <FileText size={17} />
+                </span>
+                <div>
+                  <span className="notes-section-eyebrow">Reference sheet</span>
+                  <h3>Important formulas</h3>
+                </div>
+              </div>
               {content.formulas.map((item, index) => (
                 <div className="notes-formula" key={`${item.expression}-${index}`}>
                   <code>{item.expression}</code>
@@ -318,7 +361,15 @@ export default function SmartNotesPanel({
 
           {content.unclear_points?.length > 0 && (
             <section className="notes-section notes-unclear-section">
-              <h3>Unclear or incomplete points</h3>
+              <div className="notes-section-heading">
+                <span className="notes-section-icon warning" aria-hidden="true">
+                  <AlertCircle size={17} />
+                </span>
+                <div>
+                  <span className="notes-section-eyebrow">Worth revisiting</span>
+                  <h3>Points to review</h3>
+                </div>
+              </div>
               <ul>
                 {content.unclear_points.map((item, index) => (
                   <li key={index}>
