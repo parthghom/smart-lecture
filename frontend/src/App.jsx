@@ -57,9 +57,18 @@ function App() {
   const handleHoverEnter = () => setHovering(true);
   const handleHoverLeave = () => setHovering(false);
 
-  const { status, transcript, startLecture, stopLecture, loadLecture, resetTranscript } =
-    useTranscriptSocket();
-  const isRecording = status === "Connected — listening...";
+  const {
+    phase,
+    status,
+    transcript,
+    isCaptureActive,
+    canStart,
+    canStop,
+    startLecture,
+    stopLecture,
+    loadLecture,
+    resetTranscript,
+  } = useTranscriptSocket();
 
   // Single source of truth for the displayed name, shared with the sidebar.
   const displayName = getDisplayName(user);
@@ -94,22 +103,23 @@ function App() {
   }, [refreshSubjects, session]);
 
   useEffect(() => {
-    if (!session || !isRecording) loadLecture(activeLectureId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeLectureId, session]);
+    if (session && !isCaptureActive) loadLecture(activeLectureId);
+  }, [activeLectureId, isCaptureActive, loadLecture, session]);
 
   const handleSelectSubject = (subjectId) => {
+    if (isCaptureActive) return;
     setActiveSubjectId(subjectId);
   };
 
   const handleSelectLecture = (subjectId, lectureId, title) => {
-    if (isRecording) return;
+    if (isCaptureActive) return;
     setActiveSubjectId(subjectId);
     setActiveLectureId(lectureId);
     setActiveLectureTitle(title);
   };
 
   const handleNewLecture = async (subjectId) => {
+    if (isCaptureActive) return;
     let targetSubjectId = subjectId || activeSubjectId;
 
     if (!targetSubjectId) {
@@ -132,13 +142,14 @@ function App() {
   };
 
   const handleNewSubject = async (name) => {
-    if (!name || !name.trim()) return;
+    if (isCaptureActive || !name || !name.trim()) return;
     const created = await api.createSubject(name.trim());
     await refreshSubjects();
     setActiveSubjectId(created.id);
   };
 
   const handleRenameLecture = async (lectureId, newTitle) => {
+    if (isCaptureActive) return;
     await api.renameLecture(lectureId, newTitle);
     await refreshSubjects();
     if (lectureId === activeLectureId) {
@@ -147,12 +158,13 @@ function App() {
   };
 
   const handleRenameSubject = async (subjectId, newName) => {
+    if (isCaptureActive) return;
     await api.renameSubject(subjectId, newName);
     await refreshSubjects();
   };
 
   const handleDeleteLectureClick = (lec) => {
-    if (isRecording) return;
+    if (isCaptureActive) return;
     setModalConfig({
       isOpen: true,
       title: "Delete Lecture",
@@ -175,7 +187,7 @@ function App() {
   };
 
   const handleDeleteSubjectClick = (sub) => {
-    if (isRecording) return;
+    if (isCaptureActive) return;
     setModalConfig({
       isOpen: true,
       title: "Delete Subject",
@@ -209,15 +221,24 @@ function App() {
       alert("Open a subject and create a lecture first, then hit Start.");
       return;
     }
-    startLecture(activeLectureId);
+    if (!canStart) return;
+    await startLecture(activeLectureId);
   };
 
-  const handleStop = () => {
-    stopLecture();
-    setTimeout(refreshSubjects, 300);
+  const handleStop = async () => {
+    await stopLecture();
+    try {
+      await refreshSubjects();
+    } catch (err) {
+      console.error("Failed to refresh lecture duration:", err);
+    }
   };
 
   const handleLogout = async () => {
+    // Finish or cancel any in-flight capture before revoking its auth session.
+    // Calling unconditionally also covers the brief frame before phase state
+    // catches up with the hook's synchronous duplicate-start guard.
+    await stopLecture();
     await signOut();
     setSubjects([]);
     setActiveSubjectId(null);
@@ -273,7 +294,7 @@ function App() {
           onRenameSubject={handleRenameSubject}
           onDeleteSubject={handleDeleteSubjectClick}
           onDeleteLecture={handleDeleteLectureClick}
-          isRecording={isRecording}
+          isCaptureActive={isCaptureActive}
           onLogout={handleLogout}
           userEmail={user?.email}
         />
@@ -284,13 +305,16 @@ function App() {
           <TopBar
             title={activeLectureTitle || "Select or start a lecture"}
             status={status}
-            isRecording={isRecording}
+            phase={phase}
+            canStart={canStart && !!activeLectureId}
+            canStop={canStop}
             onStart={handleStart}
             onStop={handleStop}
           />
           <TranscriptPanel
             transcript={transcript}
-            isRecording={isRecording}
+            canStart={canStart}
+            isCaptureActive={isCaptureActive}
             hasActiveLecture={!!activeLectureId}
             activeLectureId={activeLectureId}
             onStart={handleStart}
