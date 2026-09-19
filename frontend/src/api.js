@@ -10,6 +10,16 @@ async function authHeaders() {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+async function responseError(res, fallback) {
+  try {
+    const payload = await res.json();
+    if (typeof payload?.detail === "string") return new Error(payload.detail);
+  } catch {
+    // The backend or proxy returned a non-JSON error page.
+  }
+  return new Error(`${fallback} (${res.status})`);
+}
+
 async function request(path, options = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,
@@ -20,7 +30,7 @@ async function request(path, options = {}) {
     },
   });
   if (!res.ok) {
-    throw new Error(`API ${path} failed: ${res.status}`);
+    throw await responseError(res, `API ${path} failed`);
   }
   return res.json();
 }
@@ -35,6 +45,9 @@ export const api = {
       body: JSON.stringify({ title }),
     }),
   getLecture: (lectureId) => request(`/lectures/${lectureId}`),
+  getLectureNotes: (lectureId) => request(`/lectures/${lectureId}/notes`),
+  generateLectureNotes: (lectureId) =>
+    request(`/lectures/${lectureId}/notes/generate`, { method: "POST" }),
   renameLecture: (lectureId, title) =>
     request(`/lectures/${lectureId}/title`, {
       method: "PATCH",
@@ -66,7 +79,7 @@ export const api = {
       headers: { ...(await authHeaders()) },
       body: formData,
     });
-    if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
+    if (!res.ok) throw await responseError(res, "Upload failed");
     return res.json();
   },
 
@@ -78,7 +91,7 @@ export const api = {
       headers: { ...(await authHeaders()) },
       body: formData,
     });
-    if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
+    if (!res.ok) throw await responseError(res, "Upload failed");
     return res.json();
   },
 };
