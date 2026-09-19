@@ -238,7 +238,7 @@ def _provider_settings() -> tuple[str, str, str, int]:
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key:
         raise NotesConfigurationError(
-            "Smart Notes is not configured. Add GROQ_API_KEY to backend/.env and restart the backend."
+            "Smart Notes is temporarily unavailable. Please contact the application administrator."
         )
 
     base_url = os.getenv("GROQ_API_BASE_URL", DEFAULT_GROQ_BASE_URL).strip().rstrip("/")
@@ -442,7 +442,7 @@ async def _request_chunk_notes(
                 await asyncio.sleep(1.5 * (attempt + 1))
                 continue
             raise NotesProviderError(
-                "Could not reach Groq. Check the internet connection and try again."
+                "Could not reach the Smart Notes service. Check the internet connection and try again."
             ) from exc
 
         if response.status_code == 429 and attempt + 1 < MAX_PROVIDER_ATTEMPTS:
@@ -458,18 +458,18 @@ async def _request_chunk_notes(
         break
 
     if response is None:
-        raise NotesProviderError("Groq did not return a response.")
+        raise NotesProviderError("The Smart Notes service did not return a response.")
     if response.status_code in (401, 403):
         raise NotesConfigurationError(
-            "Groq rejected the API key. Check GROQ_API_KEY in backend/.env."
+            "Smart Notes is temporarily unavailable. Please contact the application administrator."
         )
     if response.status_code == 429:
         raise NotesProviderError(
-            "Groq's current rate limit was reached. Wait a minute and try again."
+            "Smart Notes is currently busy. Wait a minute and try again."
         )
     if response.status_code >= 400:
         raise NotesProviderError(
-            f"Groq could not generate notes (HTTP {response.status_code})."
+            f"The Smart Notes service could not generate notes (HTTP {response.status_code})."
         )
 
     try:
@@ -479,7 +479,7 @@ async def _request_chunk_notes(
         document = NotesDocument.model_validate(raw_document)
     except (KeyError, IndexError, TypeError, json.JSONDecodeError, ValidationError) as exc:
         raise NotesProviderError(
-            "Groq returned an invalid Smart Notes response. Please try again."
+            "The Smart Notes service returned an invalid response. Please try again."
         ) from exc
 
     allowed = {item.evidence_id for item in chunk}
