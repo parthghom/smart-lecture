@@ -83,7 +83,9 @@ from starlette.websockets import WebSocketDisconnect  # noqa: E402
 
 from app import supabase_client  # noqa: E402
 from app.main import app  # noqa: E402
+from app.routers import notes as notes_router  # noqa: E402
 from app.routers import transcribe_ws as transcribe_ws_router  # noqa: E402
+from app.services.notes_service import GeneratedNotes  # noqa: E402
 
 
 # --- In-memory stand-in for Postgres (NO row-level security applied) ----------
@@ -201,6 +203,7 @@ class FakeClient:
             "lectures": [],
             "subject_materials": [],
             "lecture_materials": [],
+            "lecture_notes": [],
         }
         self._ids = {name: [1] for name in self.tables}
 
@@ -512,6 +515,88 @@ class IsolationTests(unittest.TestCase):
         finally:
             transcribe_ws_router.transcribe_wav = original_transcribe
             supabase_client.append_transcript_entry_for_user = original_append
+
+    # ---- 10. versioned Smart Notes authorization and persistence ----
+
+    def test_25_b_cannot_list_notes_for_lecture_a(self):
+        response = CLIENT.get(
+            f"/api/lectures/{self.lecture_a}/notes", headers=AUTH_B
+        )
+        self.assertEqual(response.status_code, 404)
+
+    def test_26_notes_generation_requires_transcript_evidence(self):
+        response = CLIENT.post(
+            f"/api/lectures/{self.lecture_a}/notes/generate", headers=AUTH_A
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("transcript", response.json()["detail"].lower())
+
+    def test_27_a_can_generate_and_reopen_an_owned_note_version(self):
+        lecture = next(
+            row for row in FAKE.tables["lectures"] if row["id"] == self.lecture_a
+        )
+        lecture["transcript"] = [
+            {"text": "A grounded engineering concept", "source": "lecture_audio"}
+        ]
+
+        content = {
+            "language": "English",
+            "summary": {
+                "text": "Grounded summary",
+                "evidence_ids": ["T1"],
+            },
+            "sections": [
+                {
+                    "heading": "Concept",
+                    "points": [
+                        {
+                            "text": "Grounded point",
+                            "evidence_ids": ["T1"],
+                        }
+                    ],
+                }
+            ],
+            "key_terms": [],
+            "formulas": [],
+            "unclear_points": [],
+        }
+
+        original_generate = notes_router.generate_transcript_notes
+
+        async def fake_generate(transcript, lecture_title=""):
+            self.assertEqual(transcript, lecture["transcript"])
+            return GeneratedNotes(
+                content=content,
+                source_entry_count=1,
+                source_fingerprint="a" * 64,
+                provider="groq",
+                model="openai/gpt-oss-120b",
+            )
+
+        notes_router.generate_transcript_notes = fake_generate
+        try:
+            generated = CLIENT.post(
+                f"/api/lectures/{self.lecture_a}/notes/generate", headers=AUTH_A
+            )
+            self.assertEqual(generated.status_code, 200, generated.text)
+            note = generated.json()
+            self.assertEqual(note["content"], content)
+            self.assertEqual(note["lecture_id"], self.lecture_a)
+            self.assertEqual(note["language_mode"], "preserve")
+
+            reopened = CLIENT.get(
+                f"/api/lectures/{self.lecture_a}/notes", headers=AUTH_A
+            )
+            self.assertEqual(reopened.status_code, 200)
+            self.assertEqual(len(reopened.json()), 1)
+            self.assertEqual(reopened.json()[0]["id"], note["id"])
+
+            hidden = CLIENT.get(
+                f"/api/lectures/{self.lecture_a}/notes", headers=AUTH_B
+            )
+            self.assertEqual(hidden.status_code, 404)
+        finally:
+            notes_router.generate_transcript_notes = original_generate
 
 
 def tearDownModule():

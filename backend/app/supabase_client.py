@@ -192,6 +192,56 @@ def append_transcript_entry_for_user(
     return True
 
 
+# ---------- Versioned Smart Notes ----------
+
+def list_lecture_notes_for_user(
+    client: Client, user_id: str, lecture_id: int
+):
+    """Return newest-first immutable note versions for an owned lecture."""
+    if get_owned_lecture(client, user_id, lecture_id) is None:
+        return None
+    return (
+        client.table("lecture_notes")
+        .select("*")
+        .eq("lecture_id", lecture_id)
+        .order("created_at", desc=True)
+        .execute()
+        .data
+    )
+
+
+def create_lecture_note_for_user(
+    client: Client,
+    user_id: str,
+    lecture_id: int,
+    content: dict,
+    provider: str,
+    model: str,
+    language_mode: str,
+    source_entry_count: int,
+    source_fingerprint: str,
+):
+    """Persist a new note version only when the lecture belongs to the user."""
+    if get_owned_lecture(client, user_id, lecture_id) is None:
+        return None
+    result = (
+        client.table("lecture_notes")
+        .insert(
+            {
+                "lecture_id": lecture_id,
+                "content": content,
+                "provider": provider,
+                "model": model,
+                "language_mode": language_mode,
+                "source_entry_count": source_entry_count,
+                "source_fingerprint": source_fingerprint,
+            }
+        )
+        .execute()
+    )
+    return result.data[0] if result.data else None
+
+
 def delete_lecture_for_user(client: Client, user_id: str, lecture_id: int) -> bool:
     if get_owned_lecture(client, user_id, lecture_id) is None:
         return False

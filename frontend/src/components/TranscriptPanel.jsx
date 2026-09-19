@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Mic, UploadCloud, History } from "lucide-react";
 import { api } from "../api";
 
@@ -9,11 +9,20 @@ export default function TranscriptPanel({
   isCaptureActive,
   hasActiveLecture,
   activeLectureId,
+  onOpenNotes,
   onOpenUploads,
   onMaterialUploaded,
   userName,
+  highlightedEvidenceId,
 }) {
   const fileInputRef = useRef(null);
+  const transcriptBlockRefs = useRef({});
+
+  useEffect(() => {
+    if (!highlightedEvidenceId) return;
+    const node = transcriptBlockRefs.current[highlightedEvidenceId];
+    if (node) node.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [highlightedEvidenceId]);
 
   const handleUploadClick = () => {
     fileInputRef.current?.click();
@@ -85,11 +94,11 @@ export default function TranscriptPanel({
                 Upload Materials
               </button>
               <input ref={fileInputRef} type="file" hidden onChange={handleFilePicked} />
-              <button className="hero-card" aria-disabled="true">
+              <button className="hero-card" onClick={onOpenNotes}>
                 <span className="hero-card-icon">
                   <History size={15} />
                 </span>
-                View Past Notes
+                View Smart Notes
               </button>
             </div>
           </div>
@@ -104,14 +113,25 @@ export default function TranscriptPanel({
         Audio captured from your shared browser tab. Speaker roles are not identified.
       </p>
 
-      {transcript.map((entry, i) => (
-        <div key={i} className="transcript-block lecture-audio">
-          <div>
-            <span className="transcript-speaker-tag">Lecture audio</span>
-            <span className="transcript-block-text">{entry.text}</span>
+      {transcript.map((entry, i) => {
+        const evidenceId = `T${i + 1}`;
+        return (
+          <div
+            key={evidenceId}
+            ref={(node) => {
+              transcriptBlockRefs.current[evidenceId] = node;
+            }}
+            className={`transcript-block lecture-audio ${
+              highlightedEvidenceId === evidenceId ? "is-evidence-highlighted" : ""
+            }`}
+          >
+            <div>
+              <span className="transcript-speaker-tag">Lecture audio · {evidenceId}</span>
+              <span className="transcript-block-text">{entry.text}</span>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

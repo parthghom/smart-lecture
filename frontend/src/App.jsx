@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { PanelLeft } from "lucide-react";
+import { FileText, PanelLeft, Sparkles } from "lucide-react";
 import { useTranscriptSocket } from "./hooks/useTranscriptSocket";
 import { api } from "./api";
 import { useAuth } from "./auth/AuthProvider";
@@ -8,6 +8,7 @@ import AuthPage from "./pages/AuthPage";
 import Sidebar from "./components/Sidebar";
 import TopBar from "./components/TopBar";
 import TranscriptPanel from "./components/TranscriptPanel";
+import SmartNotesPanel from "./components/SmartNotesPanel";
 import UploadsPanel from "./components/UploadsPanel";
 import ConfirmModal from "./components/ConfirmModal";
 
@@ -20,6 +21,8 @@ function App() {
   const [activeLectureTitle, setActiveLectureTitle] = useState("");
   const [uploadsExpanded, setUploadsExpanded] = useState(false);
   const [materialsRefreshToken, setMaterialsRefreshToken] = useState(0);
+  const [workspaceView, setWorkspaceView] = useState("transcript");
+  const [highlightedEvidenceId, setHighlightedEvidenceId] = useState(null);
 
   const [modalConfig, setModalConfig] = useState({
     isOpen: false,
@@ -94,6 +97,8 @@ function App() {
     setActiveLectureTitle("");
     setUploadsExpanded(false);
     setMaterialsRefreshToken(0);
+    setWorkspaceView("transcript");
+    setHighlightedEvidenceId(null);
     resetTranscript();
   }, [currentUserId, resetTranscript]);
 
@@ -116,6 +121,8 @@ function App() {
     setActiveSubjectId(subjectId);
     setActiveLectureId(lectureId);
     setActiveLectureTitle(title);
+    setWorkspaceView("transcript");
+    setHighlightedEvidenceId(null);
   };
 
   const handleNewLecture = async (subjectId) => {
@@ -139,6 +146,8 @@ function App() {
     setActiveSubjectId(targetSubjectId);
     setActiveLectureId(lecture.id);
     setActiveLectureTitle(lecture.title);
+    setWorkspaceView("transcript");
+    setHighlightedEvidenceId(null);
   };
 
   const handleNewSubject = async (name) => {
@@ -168,7 +177,7 @@ function App() {
     setModalConfig({
       isOpen: true,
       title: "Delete Lecture",
-      message: `Are you sure you want to delete "${lec.title}"? This will delete all associated transcript entries and course material files. This action cannot be undone.`,
+      message: `Are you sure you want to delete "${lec.title}"? This will delete its transcript, Smart Notes versions, and course material files. This action cannot be undone.`,
       onConfirm: async () => {
         closeModal();
         try {
@@ -176,6 +185,8 @@ function App() {
           if (activeLectureId === lec.id) {
             setActiveLectureId(null);
             setActiveLectureTitle("");
+            setWorkspaceView("transcript");
+            setHighlightedEvidenceId(null);
           }
           await refreshSubjects();
         } catch (err) {
@@ -191,7 +202,7 @@ function App() {
     setModalConfig({
       isOpen: true,
       title: "Delete Subject",
-      message: `Are you sure you want to delete the subject "${sub.name}"? This will also delete ALL lectures and course material files belonging to this subject. This action cannot be undone.`,
+      message: `Are you sure you want to delete the subject "${sub.name}"? This will also delete ALL lectures, transcripts, Smart Notes versions, and course material files belonging to this subject. This action cannot be undone.`,
       onConfirm: async () => {
         closeModal();
         try {
@@ -207,6 +218,8 @@ function App() {
               setActiveLectureTitle("");
             }
           }
+          setWorkspaceView("transcript");
+          setHighlightedEvidenceId(null);
           await refreshSubjects();
         } catch (err) {
           console.error("Failed to delete subject:", err);
@@ -222,6 +235,8 @@ function App() {
       return;
     }
     if (!canStart) return;
+    setWorkspaceView("transcript");
+    setHighlightedEvidenceId(null);
     await startLecture(activeLectureId);
   };
 
@@ -232,6 +247,11 @@ function App() {
     } catch (err) {
       console.error("Failed to refresh lecture duration:", err);
     }
+  };
+
+  const handleShowEvidence = (evidenceId) => {
+    setHighlightedEvidenceId(evidenceId);
+    setWorkspaceView("transcript");
   };
 
   const handleLogout = async () => {
@@ -246,6 +266,8 @@ function App() {
     setActiveLectureTitle("");
     setUploadsExpanded(false);
     setMaterialsRefreshToken(0);
+    setWorkspaceView("transcript");
+    setHighlightedEvidenceId(null);
     // Transcript lives in useTranscriptSocket, so it must be cleared explicitly
     // or the next user would briefly see the previous user's transcript.
     resetTranscript();
@@ -311,17 +333,55 @@ function App() {
             onStart={handleStart}
             onStop={handleStop}
           />
-          <TranscriptPanel
-            transcript={transcript}
-            canStart={canStart}
-            isCaptureActive={isCaptureActive}
-            hasActiveLecture={!!activeLectureId}
-            activeLectureId={activeLectureId}
-            onStart={handleStart}
-            onOpenUploads={setUploadsExpanded}
-            onMaterialUploaded={() => setMaterialsRefreshToken((t) => t + 1)}
-            userName={displayName}
-          />
+          {activeLectureId && (
+            <div className="workspace-tabs" role="tablist" aria-label="Lecture workspace">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={workspaceView === "transcript"}
+                className={workspaceView === "transcript" ? "active" : ""}
+                onClick={() => setWorkspaceView("transcript")}
+              >
+                <FileText size={14} />
+                Transcript
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={workspaceView === "notes"}
+                className={workspaceView === "notes" ? "active" : ""}
+                onClick={() => setWorkspaceView("notes")}
+                disabled={isCaptureActive}
+                title={isCaptureActive ? "Stop capture before opening Smart Notes" : "Smart Notes"}
+              >
+                <Sparkles size={14} />
+                Smart Notes
+              </button>
+            </div>
+          )}
+
+          {workspaceView === "notes" && activeLectureId ? (
+            <SmartNotesPanel
+              activeLectureId={activeLectureId}
+              transcript={transcript}
+              isCaptureActive={isCaptureActive}
+              onShowEvidence={handleShowEvidence}
+            />
+          ) : (
+            <TranscriptPanel
+              transcript={transcript}
+              canStart={canStart}
+              isCaptureActive={isCaptureActive}
+              hasActiveLecture={!!activeLectureId}
+              activeLectureId={activeLectureId}
+              onStart={handleStart}
+              onOpenNotes={() => setWorkspaceView("notes")}
+              onOpenUploads={setUploadsExpanded}
+              onMaterialUploaded={() => setMaterialsRefreshToken((t) => t + 1)}
+              userName={displayName}
+              highlightedEvidenceId={highlightedEvidenceId}
+            />
+          )}
         </div>
 
         <UploadsPanel
