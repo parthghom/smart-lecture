@@ -19,7 +19,7 @@ export default function Sidebar({
   onRenameSubject,
   onDeleteSubject,
   onDeleteLecture,
-  isRecording,
+  isCaptureActive,
   onLogout,
   userEmail,
 }) {
@@ -46,7 +46,7 @@ export default function Sidebar({
   };
 
   const startRename = (lec) => {
-    if (isRecording) return;
+    if (isCaptureActive) return;
     setEditingLectureId(lec.id);
     setEditDraftTitle(lec.title);
   };
@@ -65,7 +65,7 @@ export default function Sidebar({
   };
 
   const startRenameSubject = (sub) => {
-    if (isRecording) return;
+    if (isCaptureActive) return;
     setEditingSubjectId(sub.id);
     setEditSubjectDraftName(sub.name);
     setActiveDropdown(null);
@@ -86,7 +86,7 @@ export default function Sidebar({
 
   const handleDropdownToggle = (e, type, id) => {
     e.stopPropagation();
-    if (isRecording) return;
+    if (isCaptureActive) return;
     if (activeDropdown && activeDropdown.type === type && activeDropdown.id === id) {
       setActiveDropdown(null);
     } else {
@@ -126,7 +126,7 @@ export default function Sidebar({
         <span className="sidebar-brand-name">SmartLecture.Ai</span>
       </div>
 
-      <button className="sidebar-new-btn" onClick={() => onNewLecture()} disabled={isRecording}>
+      <button className="sidebar-new-btn" onClick={() => onNewLecture()} disabled={isCaptureActive}>
         <Plus size={15} strokeWidth={2.4} />
         New Lecture
       </button>
@@ -138,7 +138,7 @@ export default function Sidebar({
 
       <div className="sidebar-subjects-header">
         <span>Subjects</span>
-        <button className="sidebar-icon-btn" onClick={() => setIsAddingSubject(true)} title="New subject" disabled={isRecording}>
+        <button className="sidebar-icon-btn" onClick={() => setIsAddingSubject(true)} title="New subject" disabled={isCaptureActive}>
           <FolderPlus size={16} />
         </button>
       </div>
@@ -226,8 +226,8 @@ export default function Sidebar({
                         activeDropdown?.type === "subject" && activeDropdown?.id === subject.id ? "active" : ""
                       }`}
                       onClick={(e) => handleDropdownToggle(e, "subject", subject.id)}
-                      title={isRecording ? "Cannot perform actions during recording" : "Subject options"}
-                      disabled={isRecording}
+                      title={isCaptureActive ? "Cannot perform actions while capture is active" : "Subject options"}
+                      disabled={isCaptureActive}
                     >
                       <MoreHorizontal size={14} />
                     </button>
@@ -250,7 +250,7 @@ export default function Sidebar({
                       onNewLecture(subject.id);
                     }}
                     title={`New lecture in ${subject.name}`}
-                    disabled={isRecording}
+                    disabled={isCaptureActive}
                   >
                     <Plus size={14} />
                   </button>
@@ -307,8 +307,8 @@ export default function Sidebar({
                               activeDropdown?.type === "lecture" && activeDropdown?.id === lec.id ? "active" : ""
                             }`}
                             onClick={(e) => handleDropdownToggle(e, "lecture", lec.id)}
-                            title={isRecording ? "Cannot perform actions during recording" : "Lecture options"}
-                            disabled={isRecording}
+                            title={isCaptureActive ? "Cannot perform actions while capture is active" : "Lecture options"}
+                            disabled={isCaptureActive}
                           >
                             <MoreHorizontal size={14} />
                           </button>

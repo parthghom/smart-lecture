@@ -23,9 +23,9 @@
   --signature-gradient-soft: linear-gradient(90deg, rgba(246, 203, 183, 0.14) 0%, rgba(166, 154, 244, 0.14) 100%);
   --signature-glow: rgba(166, 154, 244, 0.35);
 
-  --teacher-bar-start: #f6cbb7;
-  --teacher-bar-end: #a69af4;
-  --other-bar: #3a3a48;
+  --lecture-bar-start: #f6cbb7;
+  --lecture-bar-end: #a69af4;
+  --transcript-bar: #3a3a48;
 
   --danger: #e5636b;
   --success: #4dd08a;
@@ -619,9 +619,28 @@ button {
   background: var(--text-tertiary);
 }
 
-.status-dot.live {
+.status-dot.status-recording {
   background: var(--success);
   box-shadow: 0 0 0 3px rgba(77, 208, 138, 0.18);
+}
+
+.status-dot.status-selecting,
+.status-dot.status-loading,
+.status-dot.status-connecting,
+.status-dot.status-authenticating,
+.status-dot.status-stopping {
+  background: var(--gradient-end);
+  box-shadow: 0 0 0 3px rgba(166, 154, 244, 0.16);
+}
+
+.status-dot.status-error {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px rgba(229, 99, 107, 0.14);
+}
+
+.status-pill.status-error {
+  color: var(--danger);
+  border-color: rgba(229, 99, 107, 0.3);
 }
 
 .btn {
@@ -689,23 +708,19 @@ button {
   display: flex;
   gap: 12px;
   padding: 10px 0;
-  border-left: 3px solid var(--other-bar);
+  border-left: 3px solid var(--transcript-bar);
   padding-left: 14px;
   margin-bottom: 6px;
 }
 
-.transcript-block.is-teacher {
-  border-image: linear-gradient(180deg, var(--teacher-bar-start), var(--teacher-bar-end)) 1;
+.transcript-block.lecture-audio {
+  border-image: linear-gradient(180deg, var(--lecture-bar-start), var(--lecture-bar-end)) 1;
 }
 
 .transcript-block-text {
   font-size: 14.5px;
   line-height: 1.7;
   color: var(--text-primary);
-}
-
-.transcript-block:not(.is-teacher) .transcript-block-text {
-  color: var(--text-secondary);
 }
 
 .transcript-speaker-tag {
@@ -718,7 +733,7 @@ button {
   margin-bottom: 4px;
 }
 
-.transcript-block.is-teacher .transcript-speaker-tag {
+.transcript-block.lecture-audio .transcript-speaker-tag {
   background: var(--signature-gradient);
   -webkit-background-clip: text;
   background-clip: text;

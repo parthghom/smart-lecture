@@ -117,12 +117,20 @@ def get_lecture(client: Client, lecture_id: int):
     return res.data[0]
 
 
-def append_transcript_entry(client: Client, lecture_id: int, text: str, is_teacher: bool):
+def append_transcript_entry(
+    client: Client, lecture_id: int, text: str, source: str = "lecture_audio"
+):
+    """Append one captured transcript block using a neutral source label.
+
+    Historical rows may still contain ``isTeacher``. The live pipeline has no
+    speaker-identification step, so new rows must not claim that every captured
+    voice is the teacher.
+    """
     lecture = get_lecture(client, lecture_id)
     if lecture is None:
         return
     entries = lecture["transcript"] or []
-    entries.append({"text": text, "isTeacher": is_teacher})
+    entries.append({"text": text, "source": source})
     client.table("lectures").update({"transcript": entries}).eq("id", lecture_id).execute()
 
 
@@ -172,11 +180,15 @@ def update_lecture_duration_for_user(
 
 
 def append_transcript_entry_for_user(
-    client: Client, user_id: str, lecture_id: int, text: str, is_teacher: bool
+    client: Client,
+    user_id: str,
+    lecture_id: int,
+    text: str,
+    source: str = "lecture_audio",
 ) -> bool:
     if get_owned_lecture(client, user_id, lecture_id) is None:
         return False
-    append_transcript_entry(client, lecture_id, text, is_teacher)
+    append_transcript_entry(client, lecture_id, text, source)
     return True
 
 

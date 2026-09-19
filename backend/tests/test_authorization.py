@@ -79,9 +79,11 @@ import faster_whisper  # noqa: E402
 faster_whisper.WhisperModel = lambda *a, **k: object()
 
 from fastapi.testclient import TestClient  # noqa: E402
+from starlette.websockets import WebSocketDisconnect  # noqa: E402
 
 from app import supabase_client  # noqa: E402
 from app.main import app  # noqa: E402
+from app.routers import transcribe_ws as transcribe_ws_router  # noqa: E402
 
 
 # --- In-memory stand-in for Postgres (NO row-level security applied) ----------
@@ -428,6 +430,88 @@ class IsolationTests(unittest.TestCase):
         self.assertIsNotNone(
             supabase_client.get_owned_lecture(FAKE, USER_A, self.lecture_a)
         )
+
+    # ---- 9. authenticated transcription WebSocket protocol ----
+
+    def test_21_websocket_authenticates_before_ready_and_stops_cleanly(self):
+        with CLIENT.websocket_connect(
+            f"/ws/transcribe?lecture_id={self.lecture_a}"
+        ) as websocket:
+            websocket.send_text(make_token(USER_A))
+            ready = websocket.receive_json()
+            self.assertEqual(ready["type"], "ready")
+            self.assertEqual(ready["lecture_id"], self.lecture_a)
+
+            websocket.send_text(json.dumps({"type": "stop"}))
+            stopped = websocket.receive_json()
+            self.assertEqual(stopped["type"], "stopped")
+            self.assertEqual(stopped["processed_windows"], 0)
+
+    def test_22_websocket_rejects_invalid_auth_before_ready(self):
+        with self.assertRaises(WebSocketDisconnect) as caught:
+            with CLIENT.websocket_connect(
+                f"/ws/transcribe?lecture_id={self.lecture_a}"
+            ) as websocket:
+                websocket.send_text("not-a-valid-access-token")
+                websocket.receive_json()
+
+        self.assertEqual(caught.exception.code, 4401)
+
+    def test_23_websocket_rejects_a_foreign_lecture_before_ready(self):
+        with self.assertRaises(WebSocketDisconnect) as caught:
+            with CLIENT.websocket_connect(
+                f"/ws/transcribe?lecture_id={self.lecture_a}"
+            ) as websocket:
+                websocket.send_text(make_token(USER_B))
+                websocket.receive_json()
+
+        self.assertEqual(caught.exception.code, 4404)
+
+    def test_24_final_audio_is_persisted_before_stopped_acknowledgement(self):
+        events = []
+        original_transcribe = transcribe_ws_router.transcribe_wav
+        original_append = supabase_client.append_transcript_entry_for_user
+
+        def fake_transcribe(_wav_path):
+            events.append("transcribed")
+            return "private final lecture words"
+
+        def fake_append(_client, user_id, lecture_id, text, source):
+            events.append(("persisted", user_id, lecture_id, text, source))
+            return True
+
+        transcribe_ws_router.transcribe_wav = fake_transcribe
+        supabase_client.append_transcript_entry_for_user = fake_append
+        try:
+            with CLIENT.websocket_connect(
+                f"/ws/transcribe?lecture_id={self.lecture_a}"
+            ) as websocket:
+                websocket.send_text(make_token(USER_A))
+                self.assertEqual(websocket.receive_json()["type"], "ready")
+
+                # The transcription function is mocked, so these bytes need not
+                # be a real WAV. Sending stop immediately afterwards verifies
+                # that wire ordering drains this final binary frame first.
+                websocket.send_bytes(b"final-audio-window")
+                websocket.send_text(json.dumps({"type": "stop"}))
+
+                transcript = websocket.receive_json()
+                self.assertEqual(transcript["type"], "transcript")
+                self.assertEqual(transcript["source"], "lecture_audio")
+                self.assertEqual(transcript["text"], "private final lecture words")
+
+                stopped = websocket.receive_json()
+                self.assertEqual(stopped["type"], "stopped")
+                self.assertEqual(stopped["processed_windows"], 1)
+
+            self.assertEqual(events[0], "transcribed")
+            self.assertEqual(events[1][0], "persisted")
+            self.assertEqual(events[1][1], USER_A)
+            self.assertEqual(events[1][2], self.lecture_a)
+            self.assertEqual(events[1][4], "lecture_audio")
+        finally:
+            transcribe_ws_router.transcribe_wav = original_transcribe
+            supabase_client.append_transcript_entry_for_user = original_append
 
 
 def tearDownModule():

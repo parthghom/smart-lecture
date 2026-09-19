@@ -5,7 +5,8 @@ import { api } from "../api";
 export default function TranscriptPanel({
   transcript,
   onStart,
-  isRecording,
+  canStart,
+  isCaptureActive,
   hasActiveLecture,
   activeLectureId,
   onOpenUploads,
@@ -28,7 +29,7 @@ export default function TranscriptPanel({
       onOpenUploads(true);
     } catch (err) {
       console.error("Lecture material upload failed:", err);
-      alert("Upload failed — check backend logs.");
+      alert("Upload failed — check the backend connection and try again.");
     }
   };
 
@@ -53,7 +54,7 @@ export default function TranscriptPanel({
     );
   }
 
-  const showHero = transcript.length === 0 && !isRecording;
+  const showHero = transcript.length === 0 && !isCaptureActive;
 
   if (showHero) {
     return (
@@ -67,11 +68,11 @@ export default function TranscriptPanel({
               Ready when <span className="accent-word">you</span> are.
             </h1>
             <p className="hero-subtitle">
-              Start a lecture to capture, transcribe, and correct it against your course
-              materials — live, as it happens.
+              Start a lecture to capture and transcribe audio from a shared browser tab, live as
+              it happens.
             </p>
             <div className="hero-cards">
-              <button className="hero-card" onClick={onStart}>
+              <button className="hero-card" onClick={onStart} disabled={!canStart}>
                 <span className="hero-card-icon">
                   <Mic size={15} />
                 </span>
@@ -100,18 +101,13 @@ export default function TranscriptPanel({
   return (
     <div className="transcript-scroll">
       <p className="transcript-intro">
-        Teacher speech is marked with a gradient bar on the left as it's identified.
+        Audio captured from your shared browser tab. Speaker roles are not identified.
       </p>
 
       {transcript.map((entry, i) => (
-        <div
-          key={i}
-          className={`transcript-block ${entry.isTeacher === false ? "" : "is-teacher"}`}
-        >
+        <div key={i} className="transcript-block lecture-audio">
           <div>
-            <span className="transcript-speaker-tag">
-              {entry.isTeacher === false ? "Other speaker" : "Teacher"}
-            </span>
+            <span className="transcript-speaker-tag">Lecture audio</span>
             <span className="transcript-block-text">{entry.text}</span>
           </div>
         </div>
