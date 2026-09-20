@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { useAuth } from "../auth/AuthProvider";
 
-export default function AuthPage() {
+export default function AuthPage({ initialMode = "login", embedded = false }) {
   const { signIn, signUp, signInWithGoogle } = useAuth();
-  const [mode, setMode] = useState("login");
+  const [mode, setMode] = useState(initialMode === "signup" ? "signup" : "login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -67,10 +67,10 @@ export default function AuthPage() {
   };
 
   return (
-    <div className="auth-screen">
+    <div className={`auth-screen ${embedded ? "auth-screen-embedded" : ""}`}>
       <div className="auth-brand">SmartLecture.Ai</div>
       <div className="auth-card">
-        <h1 className="auth-title">
+        <h1 className="auth-title" id="auth-dialog-title">
           {isSignup ? "Create your account" : "Welcome back"}
         </h1>
         <p className="auth-subtitle">
@@ -85,6 +85,7 @@ export default function AuthPage() {
             <input
               type="email"
               autoComplete="email"
+              autoFocus={embedded}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"

@@ -4,7 +4,7 @@ import { useTranscriptSocket } from "./hooks/useTranscriptSocket";
 import { api } from "./api";
 import { useAuth } from "./auth/AuthProvider";
 import { getDisplayName } from "./lib/displayName";
-import AuthPage from "./pages/AuthPage";
+import LandingPage from "./pages/LandingPage";
 import Sidebar from "./components/Sidebar";
 import TopBar from "./components/TopBar";
 import TranscriptPanel from "./components/TranscriptPanel";
@@ -284,7 +284,7 @@ function App() {
   }
 
   if (!session) {
-    return <AuthPage />;
+    return <LandingPage />;
   }
 
   return (
