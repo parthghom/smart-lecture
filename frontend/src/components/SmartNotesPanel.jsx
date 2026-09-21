@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, BookOpen, FileText, RefreshCw, Sparkles } from "lucide-react";
+import { AlertCircle, BookOpen, FileText, RefreshCw, Sparkles, ToggleLeft, ToggleRight } from "lucide-react";
 import { api } from "../api";
 
 function evidenceCount(transcript) {
@@ -259,9 +259,11 @@ export default function SmartNotesPanel({
             <button
               type="button"
               className="notes-citations-toggle"
-              aria-pressed={citationsVisible}
+              role="switch"
+              aria-checked={citationsVisible}
               onClick={() => setCitationsVisible((visible) => !visible)}
             >
+              {citationsVisible ? <ToggleRight size={18} /> : <ToggleLeft size={18} />}
               {citationsVisible ? "Hide citations" : "Show citations"}
             </button>
             {isStale && (
