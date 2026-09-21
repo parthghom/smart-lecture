@@ -45,6 +45,7 @@ export default function SmartNotesPanel({
   const [selectedNoteId, setSelectedNoteId] = useState(null);
   const [loading, setLoading] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [citationsVisible, setCitationsVisible] = useState(false);
   const [error, setError] = useState("");
   const loadRequestRef = useRef(0);
   const generationRequestRef = useRef(0);
@@ -218,7 +219,7 @@ export default function SmartNotesPanel({
       )}
 
       {content && (
-        <article className="notes-document">
+        <article className={`notes-document${citationsVisible ? "" : " citations-hidden"}`}>
           <div className="notes-version-bar">
             <div className="notes-version-meta">
               <span className="notes-version-icon" aria-hidden="true">
@@ -255,6 +256,14 @@ export default function SmartNotesPanel({
               {selectedNote.source_entry_count} lecture moments
             </span>
             <span>Language · {content.language || "Same as lecture"}</span>
+            <button
+              type="button"
+              className="notes-citations-toggle"
+              aria-pressed={citationsVisible}
+              onClick={() => setCitationsVisible((visible) => !visible)}
+            >
+              {citationsVisible ? "Hide citations" : "Show citations"}
+            </button>
             {isStale && (
               <span className="notes-stale-label">
                 Lecture updated — generate a fresh version when ready

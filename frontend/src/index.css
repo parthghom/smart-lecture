@@ -1126,7 +1126,8 @@ button {
   padding: 12px 2px 18px;
 }
 
-.notes-source-strip > span {
+.notes-source-strip > span,
+.notes-citations-toggle {
   min-height: 25px;
   display: inline-flex;
   align-items: center;
@@ -1137,6 +1138,15 @@ button {
   background: rgba(255, 255, 255, 0.028);
   color: var(--text-tertiary);
   font-size: 10.5px;
+}
+
+.notes-citations-toggle {
+  cursor: pointer;
+}
+
+.notes-citations-toggle:hover {
+  border-color: rgba(166, 154, 244, 0.3);
+  color: var(--gradient-end);
 }
 
 .notes-source-strip .notes-stale-label {
@@ -1286,6 +1296,10 @@ button {
   gap: 4px;
   margin-left: 7px;
   vertical-align: middle;
+}
+
+.notes-document.citations-hidden .notes-evidence-list {
+  display: none;
 }
 
 .notes-summary > .notes-evidence-list,
@@ -1465,7 +1479,8 @@ button {
     flex-direction: column;
   }
 
-  .notes-source-strip > span {
+  .notes-source-strip > span,
+  .notes-citations-toggle {
     width: fit-content;
   }
 }
