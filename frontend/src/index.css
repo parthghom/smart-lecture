@@ -1141,12 +1141,23 @@ button {
 }
 
 .notes-citations-toggle {
+  gap: 6px;
+  padding: 4px 10px;
+  border-color: rgba(166, 154, 244, 0.35);
+  background: var(--signature-gradient-soft);
+  color: #c9c1f2;
+  font-weight: 600;
   cursor: pointer;
 }
 
-.notes-citations-toggle:hover {
-  border-color: rgba(166, 154, 244, 0.3);
+.notes-citations-toggle svg {
   color: var(--gradient-end);
+}
+
+.notes-citations-toggle[aria-checked="true"] {
+  border-color: rgba(166, 154, 244, 0.55);
+  background: rgba(166, 154, 244, 0.16);
+  color: var(--text-primary);
 }
 
 .notes-source-strip .notes-stale-label {
