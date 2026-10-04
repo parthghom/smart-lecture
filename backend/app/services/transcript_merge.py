@@ -1,38 +1,50 @@
 """
-Since consecutive audio windows now overlap by ~1 second (see frontend
-app.js), the same words get transcribed twice: once at the tail of window
-N, once at the head of window N+1. This module detects that duplicated
-overlap and strips it, so the stitched transcript reads naturally instead
-of repeating words at every window boundary.
+Merge overlapping transcript windows.
+
+The frontend sends rolling audio windows with overlap.
+This service removes the portion of the new transcript that
+has already been emitted in the previous window.
 """
 
-from app.utils.logger import get_logger
+import re
 
-logger = get_logger(__name__)
 
-# How many trailing/leading words to check for a match. Overlap is only
-# ~1s of audio, so a handful of words is plenty — checking too many risks
-# false-matching on common short words.
-MAX_OVERLAP_WORDS = 12
+def normalize_words(text: str) -> list[str]:
+    return re.findall(r"\b[\w']+\b", text.lower())
 
 
 def merge_transcripts(previous_text: str, new_text: str) -> str:
-    """
-    Given the previous window's raw transcript and the new window's raw
-    transcript, find the longest suffix of `previous_text` that matches a
-    prefix of `new_text`, and return `new_text` with that duplicated
-    portion removed from the front.
-    """
-    prev_words = previous_text.split()
-    new_words = new_text.split()
+    if not previous_text:
+        return new_text.strip()
 
-    max_check = min(MAX_OVERLAP_WORDS, len(prev_words), len(new_words))
+    if not new_text:
+        return ""
+
+    previous_words = normalize_words(previous_text)
+    new_words = normalize_words(new_text)
+
+    if not previous_words or not new_words:
+        return new_text.strip()
+
+    max_overlap = min(
+        len(previous_words),
+        len(new_words),
+        80,
+    )
 
     best_overlap = 0
-    for size in range(max_check, 0, -1):
-        if prev_words[-size:] == new_words[:size]:
+
+    for size in range(max_overlap, 2, -1):
+        if previous_words[-size:] == new_words[:size]:
             best_overlap = size
             break
 
-    trimmed = new_words[best_overlap:]
-    return " ".join(trimmed)
+    if best_overlap == 0:
+        return new_text.strip()
+
+    remaining_words = new_words[best_overlap:]
+
+    if not remaining_words:
+        return ""
+
+    return " ".join(remaining_words)
