@@ -1,13 +1,9 @@
-"""
-Upload + listing endpoints for subject-level and lecture-level materials.
-All routes require a valid Supabase user; writes are scoped by RLS.
-"""
-
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
 from supabase import Client
 
 from app import supabase_client as db
 from app.auth import CurrentUser, get_current_user, get_db
+from app.services.rag_service import index_material
 from app.utils.logger import get_logger
 
 router = APIRouter(prefix="/api")
@@ -26,6 +22,7 @@ async def _read_and_validate(file: UploadFile) -> bytes:
 @router.post("/subjects/{subject_id}/materials")
 async def upload_subject_material(
     subject_id: int,
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     user: CurrentUser = Depends(get_current_user),
     client: Client = Depends(get_db),
@@ -42,12 +39,21 @@ async def upload_subject_material(
         raise HTTPException(500, "Upload failed")
     if material is None:
         raise HTTPException(404, "Subject not found")
+        
+    background_tasks.add_task(
+        index_material,
+        material_id=material["id"],
+        material_type="subject",
+        file_url=material["file_url"],
+        access_token=user.token
+    )
     return material
 
 
 @router.post("/lectures/{lecture_id}/materials")
 async def upload_lecture_material(
     lecture_id: int,
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     user: CurrentUser = Depends(get_current_user),
     client: Client = Depends(get_db),
@@ -64,6 +70,14 @@ async def upload_lecture_material(
         raise HTTPException(500, "Upload failed")
     if material is None:
         raise HTTPException(404, "Lecture not found")
+        
+    background_tasks.add_task(
+        index_material,
+        material_id=material["id"],
+        material_type="lecture",
+        file_url=material["file_url"],
+        access_token=user.token
+    )
     return material
 
 
