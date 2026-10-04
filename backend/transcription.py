@@ -2,21 +2,19 @@ from faster_whisper import WhisperModel
 
 
 class Transcriber:
-    """
-    Multilingual speech-to-text module for Smart Lecture.
-
-    Responsibilities:
-    - Convert speech to text
-    - Detect language
-    - Return timestamped transcription segments
-    """
+   
 
     def __init__(
         self,
         model_size="medium",
-        device="cuda",
-        compute_type="float16"
+        device=None,
+        compute_type=None
     ):
+        import torch
+        if device is None:
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+        if compute_type is None:
+            compute_type = "float16" if device == "cuda" else "int8"
         print(f"Loading Whisper model: {model_size}...")
 
         self.model = WhisperModel(
