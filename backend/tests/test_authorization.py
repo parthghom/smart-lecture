@@ -471,13 +471,30 @@ class IsolationTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, 4404)
 
     def test_24_final_audio_is_persisted_before_stopped_acknowledgement(self):
+        import wave
+        import io
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(16000)
+            wf.writeframes(b"\x00\x00")
+        minimal_wav = buf.getvalue()
+
         events = []
         original_transcribe = transcribe_ws_router.transcribe_wav
         original_append = supabase_client.append_transcript_entry_for_user
 
         def fake_transcribe(_wav_path):
             events.append("transcribed")
-            return "private final lecture words"
+            return {
+                "text": "private final lecture words",
+                "segments": [{
+                    "start": 0.0,
+                    "end": 1.0,
+                    "text": "private final lecture words"
+                }]
+            }
 
         def fake_append(_client, user_id, lecture_id, text, source):
             events.append(("persisted", user_id, lecture_id, text, source))
@@ -492,16 +509,16 @@ class IsolationTests(unittest.TestCase):
                 websocket.send_text(make_token(USER_A))
                 self.assertEqual(websocket.receive_json()["type"], "ready")
 
-                # The transcription function is mocked, so these bytes need not
-                # be a real WAV. Sending stop immediately afterwards verifies
-                # that wire ordering drains this final binary frame first.
-                websocket.send_bytes(b"final-audio-window")
+                # Send valid WAV bytes, then stop immediately, to verify that wire
+                # ordering processes the final binary frame before the stopped
+                # acknowledgement.
+                websocket.send_bytes(minimal_wav)
                 websocket.send_text(json.dumps({"type": "stop"}))
 
                 transcript = websocket.receive_json()
                 self.assertEqual(transcript["type"], "transcript")
                 self.assertEqual(transcript["source"], "lecture_audio")
-                self.assertEqual(transcript["text"], "private final lecture words")
+                self.assertEqual(transcript["text"], "T1 UNKNOWN: private final lecture words")
 
                 stopped = websocket.receive_json()
                 self.assertEqual(stopped["type"], "stopped")
@@ -563,7 +580,14 @@ class IsolationTests(unittest.TestCase):
 
         original_generate = notes_router.generate_transcript_notes
 
-        async def fake_generate(transcript, lecture_title=""):
+        async def fake_generate(
+            transcript,
+            lecture_title="",
+            *,
+            rag_client=None,
+            subject_id=None,
+            material_metadata=None,
+        ):
             self.assertEqual(transcript, lecture["transcript"])
             return GeneratedNotes(
                 content=content,

@@ -3,7 +3,9 @@ import tempfile
 import urllib.request
 from typing import Any
 
-from docling.document_converter import DocumentConverter
+from docling.document_converter import DocumentConverter, PdfFormatOption
+from docling.datamodel.base_models import InputFormat
+from docling.datamodel.pipeline_options import PdfPipelineOptions
 from docling.chunking import HierarchicalChunker
 from supabase import Client
 
@@ -12,15 +14,35 @@ from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-# Module-level Docling converter
-_converter = None
+# Module-level Docling converters
+_converter_no_ocr = None
+_converter_ocr = None
 
-def get_converter():
-    global _converter
-    if _converter is None:
-        logger.info("Initializing Docling DocumentConverter...")
-        _converter = DocumentConverter()
-    return _converter
+def get_converter(do_ocr: bool = False):
+    global _converter_no_ocr, _converter_ocr
+
+    if do_ocr:
+        if _converter_ocr is None:
+            logger.info("Initializing Docling DocumentConverter (OCR enabled for scanned PDFs)...")
+            options = PdfPipelineOptions()
+            options.do_ocr = True
+            _converter_ocr = DocumentConverter(
+                format_options={
+                    InputFormat.PDF: PdfFormatOption(pipeline_options=options)
+                }
+            )
+        return _converter_ocr
+    else:
+        if _converter_no_ocr is None:
+            logger.info("Initializing Docling DocumentConverter (OCR disabled for text-selectable PDFs)...")
+            options = PdfPipelineOptions()
+            options.do_ocr = False
+            _converter_no_ocr = DocumentConverter(
+                format_options={
+                    InputFormat.PDF: PdfFormatOption(pipeline_options=options)
+                }
+            )
+        return _converter_no_ocr
 
 def _download_file(url: str) -> bytes:
     req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
@@ -50,15 +72,15 @@ def index_material(
             tmp.write(file_bytes)
             tmp_path = tmp.name
             
-        try:
-            converter = get_converter()
+        def _extract(use_ocr: bool) -> list[dict[str, Any]]:
+            converter = get_converter(do_ocr=use_ocr)
             doc_result = converter.convert(tmp_path)
             doc = doc_result.document
             
             chunker = HierarchicalChunker()
             chunk_iter = chunker.chunk(doc)
             
-            chunks_data = []
+            extracted = []
             for i, chunk in enumerate(chunk_iter):
                 page_no = None
                 if chunk.meta.doc_items:
@@ -66,12 +88,21 @@ def index_material(
                     if prov:
                         page_no = prov[0].page_no
                 
-                chunks_data.append({
+                extracted.append({
                     "chunk_index": i,
                     "content": chunk.text,
                     "page_number": page_no,
                     "slide_number": page_no
                 })
+            return extracted
+
+        try:
+            chunks_data = _extract(use_ocr=False)
+            total_text_len = sum(len(c["content"].strip()) for c in chunks_data)
+
+            if total_text_len < 50:
+                logger.info("Insufficient text extracted (%d chars), retrying with OCR enabled...", total_text_len)
+                chunks_data = _extract(use_ocr=True)
         finally:
             os.remove(tmp_path)
             
