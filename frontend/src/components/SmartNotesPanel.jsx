@@ -8,22 +8,43 @@ function evidenceCount(transcript) {
   ).length;
 }
 
-function EvidenceRefs({ ids, onShowEvidence }) {
+function EvidenceRefs({ ids, onShowEvidence, pdfSources }) {
   if (!Array.isArray(ids) || ids.length === 0) return null;
 
   return (
     <span className="notes-evidence-list" aria-label="Lecture references">
-      {ids.map((evidenceId) => (
-        <button
-          key={evidenceId}
-          type="button"
-          className="notes-evidence-chip"
-          onClick={() => onShowEvidence(evidenceId)}
-          title={`Open lecture reference ${evidenceId}`}
-        >
-          {evidenceId}
-        </button>
-      ))}
+      {ids.map((evidenceId) => {
+        const isPdf = evidenceId.startsWith("P");
+        let label = evidenceId;
+        if (isPdf && pdfSources?.[evidenceId]) {
+            const source = pdfSources[evidenceId];
+            const pageStr = source.page_number != null ? ` (Pg ${source.page_number})` : "";
+            label = `${source.file_name}${pageStr}`;
+        } else if (isPdf) {
+            label = "Course material";
+        }
+        return (
+          <button
+            key={evidenceId}
+            type="button"
+            className={`notes-evidence-chip ${isPdf ? "pdf" : "transcript"}`}
+            onClick={() => {
+                if (isPdf) {
+                    const source = pdfSources?.[evidenceId];
+                    if (source?.file_url) {
+                        const url = source.file_url;
+                        window.open(source.page_number != null ? `${url}#page=${source.page_number}` : url, "_blank");
+                    }
+                } else {
+                    onShowEvidence(evidenceId);
+                }
+            }}
+            title={isPdf ? `Open PDF: ${label}` : `Open transcript reference ${evidenceId}`}
+          >
+            {label}
+          </button>
+        );
+      })}
     </span>
   );
 }
@@ -287,6 +308,7 @@ export default function SmartNotesPanel({
             <EvidenceRefs
               ids={content.summary?.evidence_ids}
               onShowEvidence={onShowEvidence}
+              pdfSources={content.pdf_sources}
             />
           </section>
 
@@ -308,6 +330,7 @@ export default function SmartNotesPanel({
                     <EvidenceRefs
                       ids={point.evidence_ids}
                       onShowEvidence={onShowEvidence}
+                      pdfSources={content.pdf_sources}
                     />
                   </li>
                 ))}
@@ -338,6 +361,7 @@ export default function SmartNotesPanel({
                       <EvidenceRefs
                         ids={item.evidence_ids}
                         onShowEvidence={onShowEvidence}
+                        pdfSources={content.pdf_sources}
                       />
                     </div>
                   </div>
@@ -364,6 +388,7 @@ export default function SmartNotesPanel({
                   <EvidenceRefs
                     ids={item.evidence_ids}
                     onShowEvidence={onShowEvidence}
+                    pdfSources={content.pdf_sources}
                   />
                 </div>
               ))}
@@ -388,6 +413,7 @@ export default function SmartNotesPanel({
                     <EvidenceRefs
                       ids={item.evidence_ids}
                       onShowEvidence={onShowEvidence}
+                      pdfSources={content.pdf_sources}
                     />
                   </li>
                 ))}
