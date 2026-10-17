@@ -6,6 +6,7 @@ since Whisper expects a decoded waveform, not a container format.
 import subprocess
 import tempfile
 import os
+import imageio_ffmpeg
 
 from app.utils.logger import get_logger
 
@@ -13,7 +14,7 @@ logger = get_logger(__name__)
 
 
 def convert_webm_to_wav(webm_bytes: bytes, wav_path: str) -> bool:
-    """Convert accumulated webm/opus bytes to a 16kHz mono WAV file via ffmpeg."""
+    """Convert accumulated webm/opus bytes to a 16kHz mono WAV file."""
     with tempfile.NamedTemporaryFile(suffix=".webm", delete=False) as tmp_webm:
         tmp_webm.write(webm_bytes)
         tmp_webm_path = tmp_webm.name
@@ -21,7 +22,7 @@ def convert_webm_to_wav(webm_bytes: bytes, wav_path: str) -> bool:
     try:
         result = subprocess.run(
             [
-                "ffmpeg", "-y",
+                imageio_ffmpeg.get_ffmpeg_exe(), "-y",
                 "-i", tmp_webm_path,
                 "-ar", "16000",
                 "-ac", "1",

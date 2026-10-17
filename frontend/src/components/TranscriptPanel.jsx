@@ -110,11 +110,11 @@ export default function TranscriptPanel({
   return (
     <div className="transcript-scroll">
       <p className="transcript-intro">
-        Audio captured from your shared browser tab. Speaker roles are not identified.
+        Audio captured from your shared browser tab. Unclear speaker roles are left unlabeled.
       </p>
 
       {transcript.map((entry, i) => {
-        const evidenceId = `T${i + 1}`;
+        const evidenceId = `T${entry.turnNumber || i + 1}`;
         return (
           <div
             key={evidenceId}
@@ -126,7 +126,10 @@ export default function TranscriptPanel({
             }`}
           >
             <div>
-              <span className="transcript-speaker-tag">Lecture audio · {evidenceId}</span>
+              <span className="transcript-speaker-tag">
+                Lecture audio · {evidenceId}
+                {entry.speakerRole ? ` · ${entry.speakerRole}` : ""}
+              </span>
               <span className="transcript-block-text">{entry.text}</span>
             </div>
           </div>

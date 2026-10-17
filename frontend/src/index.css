@@ -2110,6 +2110,119 @@ button {
   from { transform: scale(0.95); opacity: 0; }
   to { transform: scale(1); opacity: 1; }
 }
+
+.teacher-voice-modal {
+  max-width: 500px;
+}
+
+.teacher-voice-modal-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+
+.teacher-voice-modal-heading .modal-title {
+  margin-bottom: 3px;
+}
+
+.teacher-voice-eyebrow {
+  margin: 0 0 4px;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.teacher-voice-subject {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.teacher-voice-status {
+  padding: 10px 12px;
+  margin: 0 0 14px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.teacher-voice-status.is-enrolled {
+  color: var(--text-primary);
+  border-color: rgba(126, 211, 173, 0.35);
+  background: rgba(126, 211, 173, 0.07);
+}
+
+.teacher-recording-indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 14px;
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.teacher-recording-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 4px rgba(229, 99, 107, 0.14);
+  animation: teacher-recording-pulse 1.25s ease-in-out infinite;
+}
+
+.teacher-voice-preview {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+}
+
+.teacher-voice-notice,
+.teacher-voice-error {
+  margin: 10px 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.teacher-voice-notice {
+  color: var(--text-secondary);
+}
+
+.teacher-voice-error {
+  color: var(--danger);
+}
+
+.teacher-voice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 20px;
+}
+
+.teacher-voice-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.teacher-reset-btn {
+  color: var(--danger);
+}
+
+@keyframes teacher-recording-pulse {
+  50% {
+    opacity: 0.55;
+    box-shadow: 0 0 0 7px rgba(229, 99, 107, 0.08);
+  }
+}
+
 /* ============================================================
    Public landing page
    ============================================================ */

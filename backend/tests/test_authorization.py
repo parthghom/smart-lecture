@@ -147,6 +147,10 @@ class FakeTable:
         self._pending_delete = True
         return self
 
+    def upsert(self, payload, on_conflict=None):
+        self._pending_upsert = (dict(payload), on_conflict or "id")
+        return self
+
     # insert/update/delete all terminate in execute(), so patch it once
     def _finalize(self):
         pass
@@ -179,6 +183,27 @@ def _make_table(rows, next_id):
                 count = len(matched)
 
             return R()
+        if getattr(table, "_pending_upsert", None) is not None:
+            payload, conflict_column = table._pending_upsert
+            table._pending_upsert = None
+            matching = next(
+                (row for row in table._rows if row.get(conflict_column) == payload.get(conflict_column)),
+                None,
+            )
+            if matching is None:
+                payload.setdefault("id", table._next_id[0])
+                table._next_id[0] += 1
+                table._rows.append(payload)
+                result = [dict(payload)]
+            else:
+                matching.update(payload)
+                result = [dict(matching)]
+
+            class R:
+                data = result
+                count = len(result)
+
+            return R()
         if getattr(table, "_result", None) is not None:
             inserted = table._result
             table._result = None
@@ -204,6 +229,7 @@ class FakeClient:
             "subject_materials": [],
             "lecture_materials": [],
             "lecture_notes": [],
+            "teacher_voice_profiles": [],
         }
         self._ids = {name: [1] for name in self.tables}
 
@@ -518,7 +544,7 @@ class IsolationTests(unittest.TestCase):
                 transcript = websocket.receive_json()
                 self.assertEqual(transcript["type"], "transcript")
                 self.assertEqual(transcript["source"], "lecture_audio")
-                self.assertEqual(transcript["text"], "T1 UNKNOWN: private final lecture words")
+                self.assertEqual(transcript["text"], "T1 private final lecture words")
 
                 stopped = websocket.receive_json()
                 self.assertEqual(stopped["type"], "stopped")
@@ -621,6 +647,56 @@ class IsolationTests(unittest.TestCase):
             self.assertEqual(hidden.status_code, 404)
         finally:
             notes_router.generate_transcript_notes = original_generate
+
+    def test_28_teacher_voice_enrollment_is_subject_scoped_and_replaceable(self):
+        from unittest.mock import patch
+
+        profile_endpoint = f"/api/subjects/{self.subject_a}/teacher-voice"
+        self.assertEqual(
+            CLIENT.get(profile_endpoint, headers=AUTH_A).json(),
+            {"enrolled": False, "enrolled_at": None},
+        )
+
+        with patch(
+            "app.services.teacher_voice_service.create_teacher_embedding",
+            return_value=[1.0, 0.0, 0.0],
+        ):
+            saved = CLIENT.post(
+                profile_endpoint,
+                files={"file": ("teacher.webm", b"sample-audio", "audio/webm")},
+                headers=AUTH_A,
+            )
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertTrue(saved.json()["enrolled"])
+        row = next(
+            item for item in FAKE.tables["teacher_voice_profiles"]
+            if item["subject_id"] == self.subject_a
+        )
+        self.assertEqual(row["embedding"], [1.0, 0.0, 0.0])
+
+        foreign = CLIENT.get(profile_endpoint, headers=AUTH_B)
+        self.assertEqual(foreign.status_code, 404)
+
+        with patch(
+            "app.services.teacher_voice_service.create_teacher_embedding",
+            return_value=[0.0, 1.0, 0.0],
+        ):
+            replaced = CLIENT.post(
+                profile_endpoint,
+                files={"file": ("teacher.webm", b"sample-audio-2", "audio/webm")},
+                headers=AUTH_A,
+            )
+        self.assertEqual(replaced.status_code, 200, replaced.text)
+        rows = [
+            item for item in FAKE.tables["teacher_voice_profiles"]
+            if item["subject_id"] == self.subject_a
+        ]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["embedding"], [0.0, 1.0, 0.0])
+
+        deleted = CLIENT.delete(profile_endpoint, headers=AUTH_A)
+        self.assertEqual(deleted.status_code, 200, deleted.text)
+        self.assertFalse(CLIENT.get(profile_endpoint, headers=AUTH_A).json()["enrolled"])
 
 
 def tearDownModule():

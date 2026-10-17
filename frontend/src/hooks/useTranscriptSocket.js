@@ -109,28 +109,24 @@ function encodeWav(samples, rate) {
   return buffer;
 }
 
-/*
- * The backend currently sends:
- *
- * T1 Speaker 1: text
- *
- * The transcript UI already displays the turn number separately.
- * Therefore remove the backend T-number before storing it in frontend state.
- *
- * Example:
- *
- * T1 Speaker 1: Hello
- *
- * becomes:
- *
- * Speaker 1: Hello
- */
-function normalizeTranscriptText(text) {
+function parseTranscriptLine(text) {
   if (typeof text !== "string") {
-    return "";
+    return { text: "", turnNumber: null, speakerRole: null };
   }
 
-  return text.replace(/^T\d+\s+/, "").trim();
+  let normalized = text.trim();
+  const turnMatch = normalized.match(/^T(\d+)\s+/i);
+  const turnNumber = turnMatch ? Number(turnMatch[1]) : null;
+  if (turnMatch) normalized = normalized.slice(turnMatch[0].length);
+
+  const roleMatch = normalized.match(/^(Teacher|Student)\s*:\s*/i);
+  const speakerRole = roleMatch
+    ? roleMatch[1][0].toUpperCase() + roleMatch[1].slice(1).toLowerCase()
+    : null;
+  if (roleMatch) normalized = normalized.slice(roleMatch[0].length);
+  else normalized = normalized.replace(/^(?:Speaker\s+\d+|UNKNOWN)\s*:\s*/i, "");
+
+  return { text: normalized.trim(), turnNumber, speakerRole };
 }
 
 function normalizeTranscriptEntry(entry) {
@@ -139,15 +135,25 @@ function normalizeTranscriptEntry(entry) {
   }
 
   if (typeof entry === "string") {
+    const parsed = parseTranscriptLine(entry);
     return {
-      text: normalizeTranscriptText(entry),
+      ...parsed,
       source: "lecture_audio",
     };
   }
 
+  const parsed = parseTranscriptLine(entry.text || "");
+  const suppliedRole = ["Teacher", "Student"].includes(entry.role)
+    ? entry.role
+    : ["Teacher", "Student"].includes(entry.speakerRole)
+      ? entry.speakerRole
+      : null;
+
   return {
     ...entry,
-    text: normalizeTranscriptText(entry.text || ""),
+    text: parsed.text,
+    turnNumber: entry.turn_number ?? entry.turnNumber ?? parsed.turnNumber,
+    speakerRole: suppliedRole || parsed.speakerRole,
   };
 }
 
@@ -1077,24 +1083,16 @@ export function useTranscriptSocket() {
                 "transcript" &&
               message.text
             ) {
-              const normalizedText =
-                normalizeTranscriptText(
-                  message.text
-                );
+              const normalizedEntry = normalizeTranscriptEntry(message);
 
-              if (!normalizedText) {
+              if (!normalizedEntry?.text) {
                 return;
               }
 
               setTranscript(
                 (previous) => [
                   ...previous,
-                  {
-                    text: normalizedText,
-                    source:
-                      message.source ||
-                      "lecture_audio",
-                  },
+                  normalizedEntry,
                 ]
               );
 

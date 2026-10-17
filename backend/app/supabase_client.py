@@ -99,6 +99,46 @@ def create_subject(client: Client, user_id: str, name: str):
     return res.data[0]["id"]
 
 
+# ---------- Subject-scoped teacher voice enrollment ----------
+
+def get_teacher_voice_profile(client: Client, subject_id: int):
+    res = (
+        client.table("teacher_voice_profiles")
+        .select("subject_id, embedding, enrolled_at")
+        .eq("subject_id", subject_id)
+        .execute()
+    )
+    return res.data[0] if res.data else None
+
+
+def save_teacher_voice_profile(client: Client, subject_id: int, embedding: list[float]):
+    from datetime import datetime, timezone
+
+    res = (
+        client.table("teacher_voice_profiles")
+        .upsert(
+            {
+                "subject_id": subject_id,
+                "embedding": embedding,
+                "enrolled_at": datetime.now(timezone.utc).isoformat(),
+            },
+            on_conflict="subject_id",
+        )
+        .execute()
+    )
+    return res.data[0] if res.data else None
+
+
+def delete_teacher_voice_profile(client: Client, subject_id: int) -> bool:
+    res = (
+        client.table("teacher_voice_profiles")
+        .delete()
+        .eq("subject_id", subject_id)
+        .execute()
+    )
+    return bool(res.data)
+
+
 # ---------- Lectures ----------
 
 def create_lecture(client: Client, subject_id: int, title: str):

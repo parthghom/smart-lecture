@@ -17,6 +17,7 @@ export default function Sidebar({
   onNewSubject,
   onRenameLecture,
   onRenameSubject,
+  onManageTeacherVoice,
   onDeleteSubject,
   onDeleteLecture,
   isCaptureActive,
@@ -233,6 +234,15 @@ export default function Sidebar({
                     </button>
                     {activeDropdown?.type === "subject" && activeDropdown?.id === subject.id && (
                       <div className="sidebar-dropdown-menu" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          className="dropdown-item"
+                          onClick={() => {
+                            onManageTeacherVoice(subject);
+                            setActiveDropdown(null);
+                          }}
+                        >
+                          Teacher voice setup
+                        </button>
                         <button className="dropdown-item" onClick={() => startRenameSubject(subject)}>
                           Rename
                         </button>

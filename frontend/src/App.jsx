@@ -11,6 +11,7 @@ import TranscriptPanel from "./components/TranscriptPanel";
 import SmartNotesPanel from "./components/SmartNotesPanel";
 import UploadsPanel from "./components/UploadsPanel";
 import ConfirmModal from "./components/ConfirmModal";
+import TeacherEnrollmentDialog from "./components/TeacherEnrollmentDialog";
 
 function App() {
   const { loading, session, signOut, user } = useAuth();
@@ -23,6 +24,7 @@ function App() {
   const [materialsRefreshToken, setMaterialsRefreshToken] = useState(0);
   const [workspaceView, setWorkspaceView] = useState("transcript");
   const [highlightedEvidenceId, setHighlightedEvidenceId] = useState(null);
+  const [teacherVoiceSubject, setTeacherVoiceSubject] = useState(null);
 
   const [modalConfig, setModalConfig] = useState({
     isOpen: false,
@@ -172,6 +174,11 @@ function App() {
     await refreshSubjects();
   };
 
+  const handleManageTeacherVoice = (subject) => {
+    if (isCaptureActive) return;
+    setTeacherVoiceSubject(subject);
+  };
+
   const handleDeleteLectureClick = (lec) => {
     if (isCaptureActive) return;
     setModalConfig({
@@ -314,6 +321,7 @@ function App() {
           onNewSubject={handleNewSubject}
           onRenameLecture={handleRenameLecture}
           onRenameSubject={handleRenameSubject}
+          onManageTeacherVoice={handleManageTeacherVoice}
           onDeleteSubject={handleDeleteSubjectClick}
           onDeleteLecture={handleDeleteLectureClick}
           isCaptureActive={isCaptureActive}
@@ -400,6 +408,12 @@ function App() {
         onConfirm={modalConfig.onConfirm}
         onCancel={closeModal}
       />
+      {teacherVoiceSubject && (
+        <TeacherEnrollmentDialog
+          subject={teacherVoiceSubject}
+          onClose={() => setTeacherVoiceSubject(null)}
+        />
+      )}
     </div>
   );
 }

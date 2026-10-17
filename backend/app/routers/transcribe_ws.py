@@ -43,6 +43,7 @@ async def _finalize_current_turn(
     user_id,
     lecture_id,
     current_turn_speaker,
+    current_turn_role,
     current_turn_text,
     current_turn_start,
     current_turn_number,
@@ -50,11 +51,12 @@ async def _finalize_current_turn(
     if not current_turn_speaker or not current_turn_text.strip():
         return True
 
-    display_text = (
-        f"T{current_turn_number} "
-        f"{current_turn_speaker}: "
-        f"{current_turn_text.strip()}"
+    role_prefix = (
+        f"{current_turn_role}: "
+        if current_turn_role in {"Teacher", "Student"}
+        else ""
     )
+    display_text = f"T{current_turn_number} {role_prefix}{current_turn_text.strip()}"
 
     try:
         persisted = await asyncio.to_thread(
@@ -94,11 +96,13 @@ async def _finalize_current_turn(
                 "text": display_text,
                 "segments": [
                     {
-                        "speaker": current_turn_speaker,
+                        "speaker": current_turn_role,
+                        "role": current_turn_role,
                         "text": current_turn_text.strip(),
                         "start": current_turn_start,
                     }
                 ],
+                "turn_number": current_turn_number,
                 "source": "lecture_audio",
             }
         )
@@ -227,14 +231,35 @@ async def transcribe_ws(
         )
         return
 
+    teacher_embedding = None
+    subject_id = lecture.get("subject_id")
+    if subject_id is not None:
+        try:
+            teacher_profile = await asyncio.to_thread(
+                db.get_teacher_voice_profile,
+                client,
+                subject_id,
+            )
+            if teacher_profile:
+                teacher_embedding = teacher_profile.get("embedding")
+        except Exception as exc:
+            # Keep transcription available before the teacher-voice migration
+            # is applied; role labels remain blank until enrollment is ready.
+            logger.warning(
+                "Teacher voice profile unavailable subject_id=%s error_type=%s",
+                subject_id,
+                type(exc).__name__,
+            )
+
     session_id = uuid.uuid4().hex
 
     reset_speaker_tracking()
 
     current_turn_speaker = None
+    current_turn_role = None
     current_turn_text = ""
     current_turn_start = None
-    current_turn_number = 1
+    current_turn_number = len(lecture.get("transcript") or []) + 1
 
     audio_buffer = bytearray()
     audio_buffer_frames = 0
@@ -266,6 +291,7 @@ async def transcribe_ws(
 
     async def process_audio_buffer():
         nonlocal current_turn_speaker
+        nonlocal current_turn_role
         nonlocal current_turn_text
         nonlocal current_turn_start
         nonlocal current_turn_number
@@ -299,6 +325,7 @@ async def transcribe_ws(
             diarization = await asyncio.to_thread(
                 diarize_wav,
                 wav_path,
+                teacher_embedding=teacher_embedding,
             )
 
             aligned_segments = align_transcript(
@@ -313,6 +340,7 @@ async def transcribe_ws(
 
             for segment in speaker_segments:
                 speaker = segment["speaker"]
+                role = segment.get("role")
                 text = segment["text"].strip()
 
                 if not text:
@@ -320,12 +348,17 @@ async def transcribe_ws(
 
                 if current_turn_speaker is None:
                     current_turn_speaker = speaker
+                    current_turn_role = role
                     current_turn_text = text
                     current_turn_start = segment["start"]
                     continue
 
                 if speaker == current_turn_speaker:
                     current_turn_text = (current_turn_text.strip() + " " + text).strip()
+                    if current_turn_role is None:
+                        current_turn_role = role
+                    elif role is not None and role != current_turn_role:
+                        current_turn_role = None
 
                     continue
 
@@ -335,6 +368,7 @@ async def transcribe_ws(
                     user_id,
                     lecture_id,
                     current_turn_speaker,
+                    current_turn_role,
                     current_turn_text,
                     current_turn_start,
                     current_turn_number,
@@ -346,6 +380,7 @@ async def transcribe_ws(
                 current_turn_number += 1
 
                 current_turn_speaker = speaker
+                current_turn_role = role
                 current_turn_text = text
                 current_turn_start = segment["start"]
 
@@ -410,6 +445,7 @@ async def transcribe_ws(
                             user_id,
                             lecture_id,
                             current_turn_speaker,
+                            current_turn_role,
                             current_turn_text,
                             current_turn_start,
                             current_turn_number,

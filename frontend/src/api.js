@@ -63,6 +63,21 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify({ name }),
     }),
+  getTeacherVoice: (subjectId) =>
+    request(`/subjects/${subjectId}/teacher-voice`),
+  saveTeacherVoice: async (subjectId, recording) => {
+    const formData = new FormData();
+    formData.append("file", recording, "teacher-voice.webm");
+    const res = await fetch(`${API_BASE}/subjects/${subjectId}/teacher-voice`, {
+      method: "POST",
+      headers: { ...(await authHeaders()) },
+      body: formData,
+    });
+    if (!res.ok) throw await responseError(res, "Teacher voice enrollment failed");
+    return res.json();
+  },
+  deleteTeacherVoice: (subjectId) =>
+    request(`/subjects/${subjectId}/teacher-voice`, { method: "DELETE" }),
   deleteLecture: (lectureId) =>
     request(`/lectures/${lectureId}`, { method: "DELETE" }),
   deleteSubject: (subjectId) =>
