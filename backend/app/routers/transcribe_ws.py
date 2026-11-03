@@ -150,7 +150,15 @@ def _write_combined_wav(
 async def transcribe_ws(
     websocket: WebSocket,
     lecture_id: int = Query(...),
+    language: str = Query("en"),
 ):
+    if language not in {"en", "auto"}:
+        await websocket.close(
+            code=4400,
+            reason="Unsupported transcription language",
+        )
+        return
+
     await websocket.accept()
 
     try:
@@ -320,6 +328,7 @@ async def transcribe_ws(
             transcription = await asyncio.to_thread(
                 transcribe_wav,
                 wav_path,
+                language,
             )
 
             diarization = await asyncio.to_thread(

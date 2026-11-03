@@ -23,6 +23,8 @@ function App() {
   const [uploadsExpanded, setUploadsExpanded] = useState(false);
   const [materialsRefreshToken, setMaterialsRefreshToken] = useState(0);
   const [workspaceView, setWorkspaceView] = useState("transcript");
+  const [audioSource, setAudioSource] = useState("tab");
+  const [transcriptionLanguage, setTranscriptionLanguage] = useState("en");
   const [highlightedEvidenceId, setHighlightedEvidenceId] = useState(null);
   const [teacherVoiceSubject, setTeacherVoiceSubject] = useState(null);
 
@@ -244,7 +246,7 @@ function App() {
     if (!canStart) return;
     setWorkspaceView("transcript");
     setHighlightedEvidenceId(null);
-    await startLecture(activeLectureId);
+    await startLecture(activeLectureId, audioSource, transcriptionLanguage);
   };
 
   const handleStop = async () => {
@@ -336,6 +338,11 @@ function App() {
             title={activeLectureTitle || "Select or start a lecture"}
             status={status}
             phase={phase}
+            audioSource={audioSource}
+            onAudioSourceChange={setAudioSource}
+            transcriptionLanguage={transcriptionLanguage}
+            onTranscriptionLanguageChange={setTranscriptionLanguage}
+            isCaptureActive={isCaptureActive}
             canStart={canStart && !!activeLectureId}
             canStop={canStop}
             onStart={handleStart}
@@ -387,6 +394,7 @@ function App() {
               onOpenUploads={setUploadsExpanded}
               onMaterialUploaded={() => setMaterialsRefreshToken((t) => t + 1)}
               userName={displayName}
+              audioSource={audioSource}
               highlightedEvidenceId={highlightedEvidenceId}
             />
           )}

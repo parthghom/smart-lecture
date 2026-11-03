@@ -2,6 +2,11 @@ export default function TopBar({
   title,
   status,
   phase,
+  audioSource,
+  onAudioSourceChange,
+  transcriptionLanguage,
+  onTranscriptionLanguageChange,
+  isCaptureActive,
   canStart,
   canStop,
   onStart,
@@ -17,6 +22,33 @@ export default function TopBar({
           <span className={`status-dot status-${phase}`} />
           {status}
         </span>
+        <label className="audio-source-control">
+          <span>Audio source</span>
+          <select
+            aria-label="Lecture audio source"
+            className="audio-source-select"
+            value={audioSource}
+            onChange={(event) => onAudioSourceChange(event.target.value)}
+            disabled={isCaptureActive}
+          >
+            <option value="tab">Browser tab</option>
+            <option value="microphone">Microphone</option>
+            <option value="both">Tab + microphone</option>
+          </select>
+        </label>
+        <label className="audio-source-control">
+          <span>Language</span>
+          <select
+            aria-label="Transcription language"
+            className="audio-source-select"
+            value={transcriptionLanguage}
+            onChange={(event) => onTranscriptionLanguageChange(event.target.value)}
+            disabled={isCaptureActive}
+          >
+            <option value="en">English</option>
+            <option value="auto">Auto detect</option>
+          </select>
+        </label>
         <button className="btn btn-primary" onClick={onStart} disabled={!canStart}>
           Start Lecture
         </button>

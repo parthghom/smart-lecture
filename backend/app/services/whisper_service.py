@@ -9,7 +9,6 @@ from app.config import (
     WHISPER_MODEL_SIZE,
     WHISPER_DEVICE,
     WHISPER_COMPUTE_TYPE,
-    WHISPER_LANGUAGE,
 )
 from app.utils.logger import get_logger
 
@@ -30,7 +29,7 @@ _model = WhisperModel(
 logger.info("Whisper model loaded.")
 
 
-def transcribe_wav(wav_path: str) -> dict:
+def transcribe_wav(wav_path: str, language: str = "en") -> dict:
     """
     Run Faster-Whisper and return timestamped transcription
     segments with word-level timestamps.
@@ -38,7 +37,7 @@ def transcribe_wav(wav_path: str) -> dict:
 
     segments, info = _model.transcribe(
         wav_path,
-        language=WHISPER_LANGUAGE,
+        language=None if language == "auto" else language,
         vad_filter=True,
         word_timestamps=True,
     )

@@ -13,6 +13,7 @@ export default function TranscriptPanel({
   onOpenUploads,
   onMaterialUploaded,
   userName,
+  audioSource,
   highlightedEvidenceId,
 }) {
   const fileInputRef = useRef(null);
@@ -77,8 +78,8 @@ export default function TranscriptPanel({
               Ready when <span className="accent-word">you</span> are.
             </h1>
             <p className="hero-subtitle">
-              Start a lecture to capture and transcribe audio from a shared browser tab, live as
-              it happens.
+              Choose Browser tab for online lecture audio, Microphone for someone speaking nearby,
+              or Tab + microphone to capture both. Your selection is shown above.
             </p>
             <div className="hero-cards">
               <button className="hero-card" onClick={onStart} disabled={!canStart}>
@@ -110,7 +111,11 @@ export default function TranscriptPanel({
   return (
     <div className="transcript-scroll">
       <p className="transcript-intro">
-        Audio captured from your shared browser tab. Unclear speaker roles are left unlabeled.
+        Audio source: {audioSource === "microphone"
+          ? "microphone"
+          : audioSource === "both"
+            ? "browser tab and microphone"
+            : "browser tab"}. Unclear speaker roles are left unlabeled.
       </p>
 
       {transcript.map((entry, i) => {

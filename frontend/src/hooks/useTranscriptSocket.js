@@ -170,8 +170,9 @@ export function useTranscriptSocket() {
 
   const socketRef = useRef(null);
   const mediaStreamRef = useRef(null);
+  const microphoneStreamRef = useRef(null);
   const audioContextRef = useRef(null);
-  const sourceNodeRef = useRef(null);
+  const sourceNodesRef = useRef([]);
   const processorNodeRef = useRef(null);
   const silentGainRef = useRef(null);
 
@@ -188,6 +189,7 @@ export function useTranscriptSocket() {
   const readyTimerRef = useRef(null);
   const sampleRateRef = useRef(48000);
   const trackEndedHandlerRef = useRef(null);
+  const activeAudioTracksRef = useRef([]);
 
   const lectureIdRef = useRef(null);
   const startedAtRef = useRef(null);
@@ -262,36 +264,28 @@ export function useTranscriptSocket() {
       silentGainRef.current = null;
     }
 
-    if (sourceNodeRef.current) {
+    sourceNodesRef.current.forEach((sourceNode) => {
       try {
-        sourceNodeRef.current.disconnect();
+        sourceNode.disconnect();
       } catch {
       }
+    });
+    sourceNodesRef.current = [];
 
-      sourceNodeRef.current = null;
-    }
-
-    const stream = mediaStreamRef.current;
-
-    if (stream) {
-      const audioTrack = stream.getAudioTracks()[0];
-
-      if (
-        audioTrack &&
-        trackEndedHandlerRef.current
-      ) {
-        audioTrack.removeEventListener(
-          "ended",
-          trackEndedHandlerRef.current
-        );
+    activeAudioTracksRef.current.forEach((track) => {
+      if (trackEndedHandlerRef.current) {
+        track.removeEventListener("ended", trackEndedHandlerRef.current);
       }
+    });
+    activeAudioTracksRef.current = [];
 
-      stream.getTracks().forEach(
-        (track) => track.stop()
-      );
-
-      mediaStreamRef.current = null;
-    }
+    [mediaStreamRef.current, microphoneStreamRef.current]
+      .filter(Boolean)
+      .forEach((stream) => {
+        stream.getTracks().forEach((track) => track.stop());
+      });
+    mediaStreamRef.current = null;
+    microphoneStreamRef.current = null;
 
     trackEndedHandlerRef.current = null;
 
@@ -512,9 +506,14 @@ export function useTranscriptSocket() {
 
   const beginRecording = useCallback(
     async () => {
-      if (!mediaStreamRef.current) {
+      const inputStreams = [
+        mediaStreamRef.current,
+        microphoneStreamRef.current,
+      ].filter(Boolean);
+
+      if (inputStreams.length === 0) {
         throw new Error(
-          "The shared tab audio stream is no longer available."
+          "The selected audio source is no longer available."
         );
       }
 
@@ -535,14 +534,6 @@ export function useTranscriptSocket() {
 
       sampleRateRef.current =
         audioContext.sampleRate;
-
-      const sourceNode =
-        audioContext.createMediaStreamSource(
-          mediaStreamRef.current
-        );
-
-      sourceNodeRef.current =
-        sourceNode;
 
       const processorNode =
         audioContext.createScriptProcessor(
@@ -576,9 +567,14 @@ export function useTranscriptSocket() {
 
       clearAudioBuffers();
 
-      sourceNode.connect(
-        processorNode
-      );
+      inputStreams.forEach((stream) => {
+        const sourceNode = audioContext.createMediaStreamSource(stream);
+        const sourceGain = audioContext.createGain();
+        sourceGain.gain.value = 1 / inputStreams.length;
+        sourceNode.connect(sourceGain);
+        sourceGain.connect(processorNode);
+        sourceNodesRef.current.push(sourceNode, sourceGain);
+      });
 
       processorNode.connect(
         silentGain
@@ -672,6 +668,7 @@ export function useTranscriptSocket() {
       const hasResources =
         activeRef.current ||
         mediaStreamRef.current ||
+        microphoneStreamRef.current ||
         socketRef.current ||
         audioContextRef.current;
 
@@ -830,7 +827,7 @@ export function useTranscriptSocket() {
   );
 
   const startLecture = useCallback(
-    async (lectureId) => {
+    async (lectureId, audioSource = "tab", transcriptionLanguage = "en") => {
       if (!lectureId) {
         updatePhase(
           "error",
@@ -858,76 +855,76 @@ export function useTranscriptSocket() {
       intentionalCloseRef.current =
         false;
 
-      updatePhase(
-        "selecting",
-        "Select the lecture tab and enable ‘Share tab audio’…"
-      );
-
+      const captureTab = audioSource !== "microphone";
+      const captureMicrophone = audioSource !== "tab";
       let displayStream = null;
+      let microphoneStream = null;
+      let microphoneRequested = false;
 
       try {
-        displayStream =
-          await navigator.mediaDevices.getDisplayMedia(
-            {
-              video: true,
-              audio: true,
-            }
+        updatePhase(
+          "selecting",
+          captureTab
+            ? "Select the lecture tab and enable ‘Share tab audio’…"
+            : "Allow microphone access to capture your voice…"
+        );
+
+        if (captureTab) {
+          displayStream = await navigator.mediaDevices.getDisplayMedia({
+            video: true,
+            audio: true,
+          });
+
+          const tabAudioTrack = displayStream.getAudioTracks()[0];
+          displayStream.getVideoTracks().forEach((track) => track.stop());
+          if (!tabAudioTrack) {
+            throw new Error(
+              "No tab audio track found. Choose a browser tab and enable ‘Share tab audio’."
+            );
+          }
+          mediaStreamRef.current = new MediaStream([tabAudioTrack]);
+        }
+
+        if (captureMicrophone) {
+          microphoneRequested = true;
+          updatePhase(
+            "selecting",
+            "Allow microphone access to capture your voice…"
           );
+          microphoneStream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: false,
+          });
+          const microphoneTrack = microphoneStream.getAudioTracks()[0];
+          if (!microphoneTrack) {
+            throw new Error("No microphone audio track was available.");
+          }
+          microphoneStreamRef.current = new MediaStream([microphoneTrack]);
+        }
 
         if (
-          operationId !==
-            operationIdRef.current ||
+          operationId !== operationIdRef.current ||
           stopRequestedRef.current
         ) {
-          displayStream
-            .getTracks()
-            .forEach(
-              (track) => track.stop()
-            );
-
+          [displayStream, microphoneStream].filter(Boolean).forEach((stream) => {
+            stream.getTracks().forEach((track) => track.stop());
+          });
+          releaseResources();
           return false;
         }
 
-        const audioTracks =
-          displayStream.getAudioTracks();
-
-        if (audioTracks.length === 0) {
-          displayStream
-            .getTracks()
-            .forEach(
-              (track) => track.stop()
-            );
-
-          activeRef.current = false;
-
-          updatePhase(
-            "error",
-            "No audio track found — choose a browser tab and enable ‘Share tab audio’"
-          );
-
-          return false;
-        }
-
-        mediaStreamRef.current =
-          new MediaStream([
-            audioTracks[0],
-          ]);
-
-        displayStream
-          .getVideoTracks()
-          .forEach(
-            (track) => track.stop()
-          );
-
-        trackEndedHandlerRef.current =
-          () => {
-            void stopLecture();
-          };
-
-        audioTracks[0].addEventListener(
-          "ended",
-          trackEndedHandlerRef.current
-        );
+        trackEndedHandlerRef.current = () => {
+          void stopLecture();
+        };
+        activeAudioTracksRef.current = [
+          mediaStreamRef.current,
+          microphoneStreamRef.current,
+        ]
+          .filter(Boolean)
+          .flatMap((stream) => stream.getAudioTracks());
+        activeAudioTracksRef.current.forEach((track) => {
+          track.addEventListener("ended", trackEndedHandlerRef.current);
+        });
 
         lectureIdRef.current =
           lectureId;
@@ -983,7 +980,7 @@ export function useTranscriptSocket() {
 
         const socket =
           new WebSocket(
-            `${WS_ENDPOINT}?lecture_id=${lectureId}`
+            `${WS_ENDPOINT}?lecture_id=${lectureId}&language=${encodeURIComponent(transcriptionLanguage)}`
           );
 
         socket.binaryType =
@@ -1235,16 +1232,9 @@ export function useTranscriptSocket() {
 
         return true;
       } catch (err) {
-        if (
-          displayStream &&
-          !mediaStreamRef.current
-        ) {
-          displayStream
-            .getTracks()
-            .forEach(
-              (track) => track.stop()
-            );
-        }
+        [displayStream, microphoneStream].filter(Boolean).forEach((stream) => {
+          stream.getTracks().forEach((track) => track.stop());
+        });
 
         if (
           operationId !==
@@ -1271,10 +1261,12 @@ export function useTranscriptSocket() {
         intentionalCloseRef.current =
           false;
 
-        if (
-          err?.name ===
-          "NotAllowedError"
-        ) {
+        if (err?.name === "NotAllowedError" && microphoneRequested) {
+          updatePhase(
+            "error",
+            "Microphone access was denied. Allow mic access or choose Browser tab audio."
+          );
+        } else if (err?.name === "NotAllowedError") {
           updatePhase(
             "idle",
             "Capture cancelled"
