@@ -29,7 +29,7 @@ _model = WhisperModel(
 logger.info("Whisper model loaded.")
 
 
-def transcribe_wav(wav_path: str, language: str = "en") -> dict:
+def transcribe_wav(wav_path: str, language: str = "auto") -> dict:
     """
     Run Faster-Whisper and return timestamped transcription
     segments with word-level timestamps.
@@ -38,6 +38,7 @@ def transcribe_wav(wav_path: str, language: str = "en") -> dict:
     segments, info = _model.transcribe(
         wav_path,
         language=None if language == "auto" else language,
+        task="translate",
         vad_filter=True,
         word_timestamps=True,
     )

@@ -150,9 +150,9 @@ def _write_combined_wav(
 async def transcribe_ws(
     websocket: WebSocket,
     lecture_id: int = Query(...),
-    language: str = Query("en"),
+    language: str = Query("auto"),
 ):
-    if language not in {"en", "auto"}:
+    if language not in {"auto", "en", "hi", "mr"}:
         await websocket.close(
             code=4400,
             reason="Unsupported transcription language",

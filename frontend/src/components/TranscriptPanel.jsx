@@ -4,6 +4,7 @@ import { api } from "../api";
 
 export default function TranscriptPanel({
   transcript,
+  isTranscriptLoading = false,
   onStart,
   canStart,
   isCaptureActive,
@@ -59,6 +60,16 @@ export default function TranscriptPanel({
               started.
             </p>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isTranscriptLoading) {
+    return (
+      <div className="transcript-scroll">
+        <div className="transcript-loading" role="status" aria-live="polite">
+          Loading this lecture’s transcript…
         </div>
       </div>
     );

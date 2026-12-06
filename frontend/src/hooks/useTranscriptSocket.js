@@ -161,6 +161,8 @@ export function useTranscriptSocket() {
   const [status, setStatus] = useState("Idle");
   const [phase, setPhase] = useState("idle");
   const [transcript, setTranscript] = useState([]);
+  const [transcriptLectureId, setTranscriptLectureId] = useState(null);
+  const [isTranscriptLoading, setIsTranscriptLoading] = useState(false);
 
   const phaseRef = useRef("idle");
   const activeRef = useRef(false);
@@ -386,9 +388,12 @@ export function useTranscriptSocket() {
         loadRequestIdRef.current + 1;
 
       loadRequestIdRef.current = requestId;
+      setIsTranscriptLoading(true);
+      setTranscript([]);
 
       if (!lectureId) {
-        setTranscript([]);
+        setTranscriptLectureId(null);
+        setIsTranscriptLoading(false);
         return;
       }
 
@@ -408,6 +413,8 @@ export function useTranscriptSocket() {
               normalizeTranscriptEntry
             )
           );
+          setTranscriptLectureId(lectureId);
+          setIsTranscriptLoading(false);
         }
       } catch (err) {
         if (
@@ -420,6 +427,8 @@ export function useTranscriptSocket() {
           );
 
           setTranscript([]);
+          setTranscriptLectureId(lectureId);
+          setIsTranscriptLoading(false);
         }
       }
     },
@@ -827,7 +836,7 @@ export function useTranscriptSocket() {
   );
 
   const startLecture = useCallback(
-    async (lectureId, audioSource = "tab", transcriptionLanguage = "en") => {
+    async (lectureId, audioSource = "tab") => {
       if (!lectureId) {
         updatePhase(
           "error",
@@ -980,7 +989,7 @@ export function useTranscriptSocket() {
 
         const socket =
           new WebSocket(
-            `${WS_ENDPOINT}?lecture_id=${lectureId}&language=${encodeURIComponent(transcriptionLanguage)}`
+            `${WS_ENDPOINT}?lecture_id=${lectureId}&language=auto`
           );
 
         socket.binaryType =
@@ -1320,6 +1329,8 @@ export function useTranscriptSocket() {
         false;
 
       setTranscript([]);
+      setTranscriptLectureId(null);
+      setIsTranscriptLoading(false);
 
       updatePhase(
         "idle",
@@ -1368,6 +1379,8 @@ export function useTranscriptSocket() {
     status,
     phase,
     transcript,
+    transcriptLectureId,
+    isTranscriptLoading,
     isCaptureActive,
     isRecording,
     isStarting,

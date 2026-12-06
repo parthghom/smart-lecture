@@ -24,7 +24,6 @@ function App() {
   const [materialsRefreshToken, setMaterialsRefreshToken] = useState(0);
   const [workspaceView, setWorkspaceView] = useState("transcript");
   const [audioSource, setAudioSource] = useState("tab");
-  const [transcriptionLanguage, setTranscriptionLanguage] = useState("en");
   const [highlightedEvidenceId, setHighlightedEvidenceId] = useState(null);
   const [teacherVoiceSubject, setTeacherVoiceSubject] = useState(null);
 
@@ -68,6 +67,8 @@ function App() {
     phase,
     status,
     transcript,
+    transcriptLectureId,
+    isTranscriptLoading,
     isCaptureActive,
     canStart,
     canStop,
@@ -76,6 +77,10 @@ function App() {
     loadLecture,
     resetTranscript,
   } = useTranscriptSocket();
+
+  const transcriptIsLoading =
+    !!activeLectureId &&
+    (isTranscriptLoading || transcriptLectureId !== activeLectureId);
 
   // Single source of truth for the displayed name, shared with the sidebar.
   const displayName = getDisplayName(user);
@@ -246,7 +251,7 @@ function App() {
     if (!canStart) return;
     setWorkspaceView("transcript");
     setHighlightedEvidenceId(null);
-    await startLecture(activeLectureId, audioSource, transcriptionLanguage);
+    await startLecture(activeLectureId, audioSource);
   };
 
   const handleStop = async () => {
@@ -340,8 +345,6 @@ function App() {
             phase={phase}
             audioSource={audioSource}
             onAudioSourceChange={setAudioSource}
-            transcriptionLanguage={transcriptionLanguage}
-            onTranscriptionLanguageChange={setTranscriptionLanguage}
             isCaptureActive={isCaptureActive}
             canStart={canStart && !!activeLectureId}
             canStop={canStop}
@@ -385,6 +388,7 @@ function App() {
           ) : (
             <TranscriptPanel
               transcript={transcript}
+              isTranscriptLoading={transcriptIsLoading}
               canStart={canStart}
               isCaptureActive={isCaptureActive}
               hasActiveLecture={!!activeLectureId}
