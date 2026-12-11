@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { UploadCloud, FileText, FileCode, Download, X, Folder } from "lucide-react";
+import { UploadCloud, FileText, FileCode, Download, Trash2, X, Folder } from "lucide-react";
 import { api } from "../api";
 
 const CODE_TYPES = new Set(["HTML", "CSS", "JS", "JSX"]);
@@ -8,7 +8,7 @@ function FileIcon({ type }) {
   return CODE_TYPES.has(type) ? <FileCode size={16} /> : <FileText size={16} />;
 }
 
-function MaterialRow({ material }) {
+function MaterialRow({ material, onDelete, isDeleting }) {
   return (
     <div className="upload-item">
       <div className="upload-item-icon">
@@ -18,15 +18,28 @@ function MaterialRow({ material }) {
         <div className="upload-item-name">{material.file_name}</div>
         <div className="upload-item-meta">{material.file_type}</div>
       </div>
-      <a
-        className="upload-item-download"
-        href={material.file_url}
-        target="_blank"
-        rel="noreferrer"
-        title="Download"
-      >
-        <Download size={14} />
-      </a>
+      <div className="upload-item-actions">
+        <a
+          className="upload-item-download"
+          href={material.file_url}
+          target="_blank"
+          rel="noreferrer"
+          title="Download"
+          aria-label={`Download ${material.file_name}`}
+        >
+          <Download size={14} />
+        </a>
+        <button
+          type="button"
+          className="upload-item-delete"
+          onClick={onDelete}
+          disabled={isDeleting}
+          title={isDeleting ? "Deleting…" : "Delete material"}
+          aria-label={`Delete ${material.file_name}`}
+        >
+          <Trash2 size={14} />
+        </button>
+      </div>
     </div>
   );
 }
@@ -35,6 +48,7 @@ export default function UploadsPanel({ expanded, onToggle, activeSubjectId, acti
   const [panelData, setPanelData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [uploadingSubjectFile, setUploadingSubjectFile] = useState(false);
+  const [deletingMaterialKey, setDeletingMaterialKey] = useState(null);
   const subjectFileInputRef = useRef(null);
   const lectureRefs = useRef({});
 
@@ -73,6 +87,55 @@ export default function UploadsPanel({ expanded, onToggle, activeSubjectId, acti
     } finally {
       setUploadingSubjectFile(false);
     }
+  };
+
+  const handleDeleteMaterial = async (scope, parentId, material) => {
+    const confirmed = window.confirm(
+      `Delete “${material.file_name}” from ${scope === "subject" ? "this subject" : "this lecture"}? This removes the uploaded file.`,
+    );
+    if (!confirmed) return;
+
+    const materialKey = `${scope}:${material.id}`;
+    setDeletingMaterialKey(materialKey);
+    try {
+      if (scope === "subject") {
+        await api.deleteSubjectMaterial(parentId, material.id);
+      } else {
+        await api.deleteLectureMaterial(parentId, material.id);
+      }
+    } catch (err) {
+      console.error("Material deletion failed:", err);
+      alert(err.message || "Could not delete this material. Please try again.");
+      setDeletingMaterialKey(null);
+      return;
+    }
+
+    // The delete request succeeded, so remove the item from the current panel
+    // immediately. Avoid a second request whose failure could incorrectly tell
+    // the user that deletion failed after the file was already removed.
+    setPanelData((current) => {
+      if (!current) return current;
+      if (scope === "subject") {
+        return {
+          ...current,
+          subject_materials: current.subject_materials.filter(
+            (item) => item.id !== material.id,
+          ),
+        };
+      }
+      return {
+        ...current,
+        lectures: current.lectures.map((lecture) =>
+          lecture.id === parentId
+            ? {
+                ...lecture,
+                materials: lecture.materials.filter((item) => item.id !== material.id),
+              }
+            : lecture,
+        ),
+      };
+    });
+    setDeletingMaterialKey(null);
   };
 
   if (!expanded) {
@@ -138,7 +201,12 @@ export default function UploadsPanel({ expanded, onToggle, activeSubjectId, acti
 
               <div className="uploads-list">
                 {panelData.subject_materials.map((m) => (
-                  <MaterialRow key={m.id} material={m} />
+                  <MaterialRow
+                    key={`subject:${m.id}`}
+                    material={m}
+                    onDelete={() => handleDeleteMaterial("subject", activeSubjectId, m)}
+                    isDeleting={deletingMaterialKey === `subject:${m.id}`}
+                  />
                 ))}
               </div>
             </div>
@@ -161,7 +229,12 @@ export default function UploadsPanel({ expanded, onToggle, activeSubjectId, acti
 
                 <div className="uploads-list">
                   {lec.materials.map((m) => (
-                    <MaterialRow key={m.id} material={m} />
+                    <MaterialRow
+                      key={`lecture:${m.id}`}
+                      material={m}
+                      onDelete={() => handleDeleteMaterial("lecture", lec.id, m)}
+                      isDeleting={deletingMaterialKey === `lecture:${m.id}`}
+                    />
                   ))}
                 </div>
               </div>

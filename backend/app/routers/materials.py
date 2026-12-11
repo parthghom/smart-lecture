@@ -97,3 +97,33 @@ async def get_materials_panel(
     if panel is None:
         raise HTTPException(404, "Subject not found")
     return panel
+
+
+@router.delete("/subjects/{subject_id}/materials/{material_id}")
+async def delete_subject_material(
+    subject_id: int,
+    material_id: int,
+    user: CurrentUser = Depends(get_current_user),
+    client: Client = Depends(get_db),
+):
+    deleted = db.delete_subject_material_for_user(
+        client, user.id, subject_id, material_id
+    )
+    if not deleted:
+        raise HTTPException(404, "Subject material not found")
+    return {"ok": True}
+
+
+@router.delete("/lectures/{lecture_id}/materials/{material_id}")
+async def delete_lecture_material(
+    lecture_id: int,
+    material_id: int,
+    user: CurrentUser = Depends(get_current_user),
+    client: Client = Depends(get_db),
+):
+    deleted = db.delete_lecture_material_for_user(
+        client, user.id, lecture_id, material_id
+    )
+    if not deleted:
+        raise HTTPException(404, "Lecture material not found")
+    return {"ok": True}

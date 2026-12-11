@@ -368,6 +368,46 @@ def list_lecture_materials(client: Client, lecture_id: int):
     return res.data
 
 
+def delete_subject_material(client: Client, subject_id: int, material_id: int) -> bool:
+    res = (
+        client.table("subject_materials")
+        .select("id, storage_path")
+        .eq("id", material_id)
+        .eq("subject_id", subject_id)
+        .execute()
+    )
+    if not res.data:
+        return False
+
+    storage_path = res.data[0].get("storage_path")
+    if storage_path:
+        client.storage.from_(MATERIALS_BUCKET).remove([storage_path])
+    client.table("subject_materials").delete().eq("id", material_id).eq(
+        "subject_id", subject_id
+    ).execute()
+    return True
+
+
+def delete_lecture_material(client: Client, lecture_id: int, material_id: int) -> bool:
+    res = (
+        client.table("lecture_materials")
+        .select("id, storage_path")
+        .eq("id", material_id)
+        .eq("lecture_id", lecture_id)
+        .execute()
+    )
+    if not res.data:
+        return False
+
+    storage_path = res.data[0].get("storage_path")
+    if storage_path:
+        client.storage.from_(MATERIALS_BUCKET).remove([storage_path])
+    client.table("lecture_materials").delete().eq("id", material_id).eq(
+        "lecture_id", lecture_id
+    ).execute()
+    return True
+
+
 def list_all_materials_for_subject(client: Client, subject_id: int):
     subject_materials = list_subject_materials(client, subject_id)
     lectures = (
@@ -425,6 +465,22 @@ def list_all_materials_for_subject_for_user(client: Client, user_id: str, subjec
     if not subject_owned_by_user(client, user_id, subject_id):
         return None
     return list_all_materials_for_subject(client, subject_id)
+
+
+def delete_subject_material_for_user(
+    client: Client, user_id: str, subject_id: int, material_id: int
+) -> bool:
+    if not subject_owned_by_user(client, user_id, subject_id):
+        return False
+    return delete_subject_material(client, subject_id, material_id)
+
+
+def delete_lecture_material_for_user(
+    client: Client, user_id: str, lecture_id: int, material_id: int
+) -> bool:
+    if get_owned_lecture(client, user_id, lecture_id) is None:
+        return False
+    return delete_lecture_material(client, lecture_id, material_id)
 
 
 # ---------- Subject / Lecture Deletion & Renaming ----------

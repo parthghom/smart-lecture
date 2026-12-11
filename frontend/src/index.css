@@ -1894,6 +1894,37 @@ button {
   transition: background 0.15s ease, color 0.15s ease;
 }
 
+.upload-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.upload-item-delete {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.upload-item-delete:hover:not(:disabled) {
+  color: var(--danger);
+  background: rgba(229, 99, 107, 0.1);
+}
+
+.upload-item-delete:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
 .upload-item-download:hover {
   color: var(--gradient-end);
   background: rgba(255, 255, 255, 0.05);

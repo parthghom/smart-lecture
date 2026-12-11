@@ -109,4 +109,8 @@ export const api = {
     if (!res.ok) throw await responseError(res, "Upload failed");
     return res.json();
   },
+  deleteSubjectMaterial: (subjectId, materialId) =>
+    request(`/subjects/${subjectId}/materials/${materialId}`, { method: "DELETE" }),
+  deleteLectureMaterial: (lectureId, materialId) =>
+    request(`/lectures/${lectureId}/materials/${materialId}`, { method: "DELETE" }),
 };
