@@ -65,9 +65,9 @@ export const api = {
     }),
   getTeacherVoice: (subjectId) =>
     request(`/subjects/${subjectId}/teacher-voice`),
-  saveTeacherVoice: async (subjectId, recording) => {
+  saveTeacherVoice: async (subjectId, recording, filename = "teacher-voice.webm") => {
     const formData = new FormData();
-    formData.append("file", recording, "teacher-voice.webm");
+    formData.append("file", recording, filename);
     const res = await fetch(`${API_BASE}/subjects/${subjectId}/teacher-voice`, {
       method: "POST",
       headers: { ...(await authHeaders()) },

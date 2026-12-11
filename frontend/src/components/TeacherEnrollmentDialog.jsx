@@ -1,9 +1,31 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, Square, Trash2, X } from "lucide-react";
+import { Mic, Square, Trash2, Upload, X } from "lucide-react";
 import { api } from "../api";
 
 const MIN_RECORDING_SECONDS = 5;
 const MAX_RECORDING_SECONDS = 25;
+const MAX_UPLOAD_SECONDS = 60;
+const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+const SUPPORTED_AUDIO_FILE = /\.(webm|wav|mp3|m4a|ogg|flac|aac)$/i;
+
+function readAudioDuration(file) {
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file);
+    const audio = document.createElement("audio");
+    audio.preload = "metadata";
+    audio.onloadedmetadata = () => {
+      const duration = audio.duration;
+      URL.revokeObjectURL(objectUrl);
+      if (Number.isFinite(duration)) resolve(duration);
+      else reject(new Error("Could not read the audio duration."));
+    };
+    audio.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("This audio file could not be opened. Try another file."));
+    };
+    audio.src = objectUrl;
+  });
+}
 
 export default function TeacherEnrollmentDialog({ subject, onClose }) {
   const [profile, setProfile] = useState(null);
@@ -12,6 +34,7 @@ export default function TeacherEnrollmentDialog({ subject, onClose }) {
   const [isSaving, setIsSaving] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [recording, setRecording] = useState(null);
+  const [recordingFilename, setRecordingFilename] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -22,6 +45,7 @@ export default function TeacherEnrollmentDialog({ subject, onClose }) {
   const recordingStartedAtRef = useRef(0);
   const timerRef = useRef(null);
   const previewUrlRef = useRef("");
+  const fileInputRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,6 +85,7 @@ export default function TeacherEnrollmentDialog({ subject, onClose }) {
     setError("");
     setNotice("");
     setRecording(null);
+    setRecordingFilename("");
     clearPreview();
 
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
@@ -142,15 +167,63 @@ export default function TeacherEnrollmentDialog({ subject, onClose }) {
     }
   };
 
+  const handleAudioFile = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setError("");
+    setNotice("");
+    setRecording(null);
+    setRecordingFilename("");
+    clearPreview();
+
+    if (!SUPPORTED_AUDIO_FILE.test(file.name)) {
+      setError("Choose a WAV, MP3, M4A, WebM, OGG, FLAC, or AAC audio file.");
+      return;
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setError("The audio file must be 20 MB or smaller.");
+      return;
+    }
+
+    try {
+      const duration = await readAudioDuration(file);
+      if (duration < MIN_RECORDING_SECONDS) {
+        setError("Please choose at least 5 seconds of clear speech.");
+        return;
+      }
+      if (duration > MAX_UPLOAD_SECONDS) {
+        setError("Please choose an audio file that is 1 minute or shorter.");
+        return;
+      }
+
+      const url = URL.createObjectURL(file);
+      previewUrlRef.current = url;
+      setPreviewUrl(url);
+      setRecording(file);
+      setRecordingFilename(file.name);
+      setRecordingSeconds(Math.ceil(duration));
+      setNotice(`${file.name} is ready. Listen to the sample, then save it for this subject.`);
+    } catch (err) {
+      setError(err.message || "Could not read this audio file.");
+    }
+  };
+
   const saveRecording = async () => {
     if (!recording) return;
     setError("");
     setNotice("");
     setIsSaving(true);
     try {
-      const result = await api.saveTeacherVoice(subject.id, recording);
+      const result = await api.saveTeacherVoice(
+        subject.id,
+        recording,
+        recordingFilename || "teacher-voice.webm",
+      );
       setProfile(result);
       setRecording(null);
+      setRecordingFilename("");
       clearPreview();
       setNotice("Teacher voice saved for this subject.");
     } catch (err) {
@@ -204,8 +277,8 @@ export default function TeacherEnrollmentDialog({ subject, onClose }) {
         </div>
 
         <p className="modal-message">
-          Record the teacher alone for 5–25 seconds in a quiet room. The app saves a voice
-          embedding for this subject; it discards the recording after processing.
+          Record the teacher alone for 5–25 seconds, or upload a clear audio file up to 1 minute.
+          The app saves a voice embedding for this subject and discards the audio after processing.
         </p>
 
         <div className={`teacher-voice-status ${profile?.enrolled ? "is-enrolled" : ""}`}>
@@ -228,19 +301,38 @@ export default function TeacherEnrollmentDialog({ subject, onClose }) {
         {error && <p className="teacher-voice-error" role="alert">{error}</p>}
 
         <div className="teacher-voice-actions">
+          <input
+            ref={fileInputRef}
+            className="teacher-voice-file-input"
+            type="file"
+            accept=".webm,.wav,.mp3,.m4a,.ogg,.flac,.aac,audio/*"
+            onChange={handleAudioFile}
+            disabled={isLoading || isRecording || isSaving}
+            aria-label="Choose a teacher voice audio file"
+          />
           {isRecording ? (
             <button type="button" className="btn btn-danger" onClick={stopRecording}>
               <Square size={15} /> Stop recording
             </button>
           ) : (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={startRecording}
-              disabled={isLoading || isSaving}
-            >
-              <Mic size={16} /> {profile?.enrolled ? "Record a new sample" : "Record teacher voice"}
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isLoading || isSaving}
+              >
+                <Upload size={16} /> Upload audio file
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={startRecording}
+                disabled={isLoading || isSaving}
+              >
+                <Mic size={16} /> {profile?.enrolled ? "Record a new sample" : "Record teacher voice"}
+              </button>
+            </>
           )}
           {recording && !isRecording && (
             <button

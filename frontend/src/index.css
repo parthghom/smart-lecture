@@ -2223,6 +2223,10 @@ button {
   margin: 12px 0;
 }
 
+.teacher-voice-file-input {
+  display: none;
+}
+
 .teacher-voice-notice,
 .teacher-voice-error {
   margin: 10px 0;

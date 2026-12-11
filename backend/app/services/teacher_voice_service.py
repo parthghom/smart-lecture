@@ -2,37 +2,46 @@
 
 import os
 import tempfile
+from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 
-from app.services.audio_service import convert_webm_to_wav
+from app.services.audio_service import convert_audio_to_wav
 from app.services.diarization_service import extract_teacher_embedding
 
 
 MIN_SAMPLE_SECONDS = 5.0
-MAX_SAMPLE_SECONDS = 25.0
+MAX_SAMPLE_SECONDS = 60.0
 MIN_RMS_LEVEL = 0.002
+SUPPORTED_AUDIO_SUFFIXES = {".webm", ".wav", ".mp3", ".m4a", ".ogg", ".flac", ".aac"}
 
 
 class TeacherVoiceSampleError(ValueError):
     """The uploaded recording is not suitable for voice enrollment."""
 
 
-def create_teacher_embedding(webm_bytes: bytes) -> list[float]:
-    """Decode a WebM recording, validate it, and return its voice embedding.
+def create_teacher_embedding(audio_bytes: bytes, filename: str) -> list[float]:
+    """Decode an uploaded or recorded audio sample and return its embedding.
 
     The original recording is held only in a temporary file for processing and
     removed before this function returns. Only the resulting embedding is saved.
     """
-    if not webm_bytes:
-        raise TeacherVoiceSampleError("The recording is empty. Please record again.")
+    if not audio_bytes:
+        raise TeacherVoiceSampleError("The audio file is empty. Please choose another file.")
+
+    source_suffix = Path(filename).suffix.lower()
+    if source_suffix not in SUPPORTED_AUDIO_SUFFIXES:
+        supported = ", ".join(sorted(SUPPORTED_AUDIO_SUFFIXES))
+        raise TeacherVoiceSampleError(
+            f"Unsupported audio format. Choose a file with one of these extensions: {supported}."
+        )
 
     with tempfile.TemporaryDirectory(prefix="smartlecture_teacher_") as work_dir:
         wav_path = os.path.join(work_dir, "teacher_sample.wav")
-        if not convert_webm_to_wav(webm_bytes, wav_path):
+        if not convert_audio_to_wav(audio_bytes, wav_path, source_suffix):
             raise TeacherVoiceSampleError(
-                "The recording could not be decoded. Please record again in Chrome."
+                "The audio file could not be decoded. Try a WAV, MP3, M4A, WebM, OGG, FLAC, or AAC file."
             )
 
         try:
@@ -51,7 +60,7 @@ def create_teacher_embedding(webm_bytes: bytes) -> list[float]:
             )
         if duration > MAX_SAMPLE_SECONDS:
             raise TeacherVoiceSampleError(
-                "Please keep the teacher voice sample under 25 seconds."
+                "Please keep the teacher voice file to 1 minute or less."
             )
         if not np.isfinite(audio).all() or float(np.sqrt(np.mean(audio**2))) < MIN_RMS_LEVEL:
             raise TeacherVoiceSampleError(

@@ -92,7 +92,11 @@ async def enroll_subject_teacher_voice(
             create_teacher_embedding,
         )
 
-        embedding = await asyncio.to_thread(create_teacher_embedding, sample)
+        embedding = await asyncio.to_thread(
+            create_teacher_embedding,
+            sample,
+            file.filename or "",
+        )
     except TeacherVoiceSampleError as exc:
         raise HTTPException(422, str(exc)) from exc
     except Exception as exc:
