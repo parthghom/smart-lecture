@@ -80,12 +80,29 @@ async def generate_lecture_notes(
         len(transcript) if isinstance(transcript, list) else 0,
     )
 
-    # Load this user's subject and lecture material metadata so retrieved
+    # Load this user's subject name and material metadata so retrieved
     # chunks can be linked to the correct PDF and page in the frontend.
     subject_id = lecture.get("subject_id")
+    subject_name = ""
     material_metadata = {}
 
     if subject_id is not None:
+        try:
+            subject_row = await asyncio.to_thread(
+                db.get_owned_subject,
+                client,
+                user.id,
+                int(subject_id),
+            )
+            if subject_row:
+                subject_name = subject_row.get("name") or ""
+        except Exception as exc:
+            logger.warning(
+                "Smart Notes subject lookup failed subject_id=%s error_type=%s",
+                subject_id,
+                type(exc).__name__,
+            )
+
         try:
             panel = await asyncio.to_thread(
                 db.list_all_materials_for_subject_for_user,
@@ -118,6 +135,8 @@ async def generate_lecture_notes(
         generated = await generate_transcript_notes(
             transcript=transcript,
             lecture_title=lecture.get("title") or "",
+            subject_name=subject_name,
+            lecture_date=str(lecture.get("created_at") or ""),
             rag_client=client,
             subject_id=int(subject_id) if subject_id is not None else None,
             material_metadata=material_metadata,

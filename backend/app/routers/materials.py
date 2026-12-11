@@ -45,7 +45,10 @@ async def upload_subject_material(
         material_id=material["id"],
         material_type="subject",
         file_url=material["file_url"],
-        access_token=user.token
+        access_token=user.token,
+        file_bytes=contents,
+        file_name=file.filename,
+        storage_path=material.get("storage_path"),
     )
     return material
 
@@ -76,7 +79,10 @@ async def upload_lecture_material(
         material_id=material["id"],
         material_type="lecture",
         file_url=material["file_url"],
-        access_token=user.token
+        access_token=user.token,
+        file_bytes=contents,
+        file_name=file.filename,
+        storage_path=material.get("storage_path"),
     )
     return material
 
