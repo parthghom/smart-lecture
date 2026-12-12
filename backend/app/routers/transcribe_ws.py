@@ -11,9 +11,11 @@ from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconn
 
 from app import supabase_client as db
 from app.auth import verify_token
+from app.config import CHUNK_WINDOW_SECONDS
 from app.services.whisper_service import transcribe_wav
 from app.services.diarization_service import diarize_wav, reset_speaker_tracking
 from app.services.alignment_service import align_transcript, merge_speaker_segments
+from app.services.transcript_merge import merge_transcripts
 from app.utils.logger import get_logger
 
 router = APIRouter()
@@ -22,7 +24,9 @@ logger = get_logger(__name__)
 AUTH_TIMEOUT_SECONDS = 15
 MAX_AUDIO_MESSAGE_BYTES = 5 * 1024 * 1024
 
-PROCESSING_WINDOW_SECONDS = 15
+PROCESSING_WINDOW_SECONDS = CHUNK_WINDOW_SECONDS
+AUDIO_WINDOW_OVERLAP_SECONDS = 3
+WINDOW_TAIL_HOLDBACK_SECONDS = 2
 
 
 async def _safe_send_error(websocket: WebSocket, message: str) -> None:
@@ -271,6 +275,10 @@ async def transcribe_ws(
 
     audio_buffer = bytearray()
     audio_buffer_frames = 0
+    audio_overlap_frames = 0
+    audio_history = bytearray()
+    total_audio_frames_received = 0
+    committed_audio_frames = 0
     audio_sample_rate = None
     audio_channels = None
     audio_sample_width = None
@@ -297,7 +305,12 @@ async def transcribe_ws(
 
     work_dir = tempfile.mkdtemp(prefix=f"smartlecture_{session_id}_")
 
-    async def process_audio_buffer():
+    async def process_audio_buffer(
+        final=False,
+        audio_data_override=None,
+        audio_frames_override=None,
+        discard_before_seconds_override=None,
+    ):
         nonlocal current_turn_speaker
         nonlocal current_turn_role
         nonlocal current_turn_text
@@ -305,11 +318,38 @@ async def transcribe_ws(
         nonlocal current_turn_number
         nonlocal processed_windows
 
-        if not audio_buffer:
+        source_audio = (
+            bytes(audio_buffer)
+            if audio_data_override is None
+            else audio_data_override
+        )
+        source_frames = (
+            audio_buffer_frames
+            if audio_frames_override is None
+            else audio_frames_override
+        )
+
+        if not source_audio:
             return True
 
         if audio_sample_rate is None:
             return True
+
+        leading_overlap_seconds = audio_overlap_frames / audio_sample_rate
+        discard_before_seconds = (
+            max(
+                0.0,
+                leading_overlap_seconds - WINDOW_TAIL_HOLDBACK_SECONDS,
+            )
+            if discard_before_seconds_override is None
+            else discard_before_seconds_override
+        )
+        window_duration_seconds = source_frames / audio_sample_rate
+        discard_after_seconds = (
+            None
+            if final
+            else max(0.0, window_duration_seconds - WINDOW_TAIL_HOLDBACK_SECONDS)
+        )
 
         wav_path = os.path.join(
             work_dir,
@@ -319,7 +359,7 @@ async def transcribe_ws(
         try:
             _write_combined_wav(
                 wav_path,
-                bytes(audio_buffer),
+                source_audio,
                 audio_sample_rate,
                 audio_channels,
                 audio_sample_width,
@@ -337,9 +377,37 @@ async def transcribe_ws(
                 teacher_embedding=teacher_embedding,
             )
 
+            # Match the speaker active at the previous window's end against
+            # the overlapping prefix. This keeps a continuous turn together
+            # when pyannote assigns a different local ID in the next window.
+            continuation_speaker = None
+            boundary_anchor_seconds = discard_before_seconds
+            if boundary_anchor_seconds > 0 and current_turn_speaker:
+                boundary_start = max(0.0, boundary_anchor_seconds - 0.5)
+                boundary_candidates = [
+                    segment for segment in diarization
+                    if segment["start"] < boundary_anchor_seconds
+                    and segment["end"] > boundary_start
+                ]
+                if boundary_candidates:
+                    boundary_segment = max(
+                        boundary_candidates,
+                        key=lambda segment: min(
+                            segment["end"], boundary_anchor_seconds
+                        ) - max(segment["start"], boundary_start),
+                    )
+                    boundary_role = boundary_segment.get("role")
+                    if boundary_role in {"Teacher", "Student"}:
+                        if current_turn_role is None:
+                            current_turn_role = boundary_role
+                        if current_turn_role == boundary_role:
+                            continuation_speaker = boundary_segment["speaker"]
+
             aligned_segments = align_transcript(
                 transcription,
                 diarization,
+                discard_before_seconds=discard_before_seconds,
+                discard_after_seconds=discard_after_seconds,
             )
 
             speaker_segments = merge_speaker_segments(aligned_segments)
@@ -351,6 +419,49 @@ async def transcribe_ws(
                 speaker = segment["speaker"]
                 role = segment.get("role")
                 text = segment["text"].strip()
+                deduplicated_text = (
+                    merge_transcripts(current_turn_text, text)
+                    if current_turn_text and text
+                    else text
+                )
+                role_conflict = (
+                    current_turn_role in {"Teacher", "Student"}
+                    and role in {"Teacher", "Student"}
+                    and role != current_turn_role
+                )
+
+                boundary_continuation = (
+                    boundary_anchor_seconds > 0
+                    and segment["start"] <= boundary_anchor_seconds + 0.75
+                    and not role_conflict
+                    and (
+                        speaker == current_turn_speaker
+                        or (
+                            role in {"Teacher", "Student"}
+                            and role == current_turn_role
+                            and (
+                                speaker == continuation_speaker
+                                or speaker == "UNKNOWN"
+                            )
+                        )
+                    )
+                )
+                if (
+                    not boundary_continuation
+                    and current_turn_speaker
+                    and current_turn_role in {"Teacher", "Student"}
+                    and role is None
+                    and boundary_anchor_seconds > 0
+                    and segment["start"]
+                    <= boundary_anchor_seconds + WINDOW_TAIL_HOLDBACK_SECONDS + 0.75
+                    and deduplicated_text != text
+                ):
+                    # An uncertain boundary fragment that repeats the end of
+                    # the previous turn is the same speech being re-evaluated,
+                    # even if this short window cannot assign its speaker.
+                    boundary_continuation = True
+                if boundary_continuation:
+                    speaker = current_turn_speaker
 
                 if not text:
                     continue
@@ -362,12 +473,18 @@ async def transcribe_ws(
                     current_turn_start = segment["start"]
                     continue
 
-                if speaker == current_turn_speaker:
-                    current_turn_text = (current_turn_text.strip() + " " + text).strip()
+                if speaker == current_turn_speaker and not role_conflict:
+                    next_text = (
+                        deduplicated_text
+                        if boundary_continuation
+                        else text
+                    )
+                    if next_text:
+                        current_turn_text = (
+                            current_turn_text.strip() + " " + next_text
+                        ).strip()
                     if current_turn_role is None:
                         current_turn_role = role
-                    elif role is not None and role != current_turn_role:
-                        current_turn_role = None
 
                     continue
 
@@ -438,7 +555,36 @@ async def transcribe_ws(
                     continue
 
                 if control.get("type") == "stop":
-                    success = await process_audio_buffer()
+                    success = True
+                    bytes_per_frame = (
+                        audio_channels * audio_sample_width
+                        if audio_channels and audio_sample_width
+                        else 0
+                    )
+                    history_frames = (
+                        len(audio_history) // bytes_per_frame
+                        if bytes_per_frame
+                        else 0
+                    )
+                    if (
+                        history_frames
+                        and total_audio_frames_received > committed_audio_frames
+                    ):
+                        history_start_frame = (
+                            total_audio_frames_received - history_frames
+                        )
+                        discard_before_frames = max(
+                            0,
+                            committed_audio_frames - history_start_frame,
+                        )
+                        success = await process_audio_buffer(
+                            final=True,
+                            audio_data_override=bytes(audio_history),
+                            audio_frames_override=history_frames,
+                            discard_before_seconds_override=(
+                                discard_before_frames / audio_sample_rate
+                            ),
+                        )
 
                     if not success:
                         await websocket.close(
@@ -547,10 +693,21 @@ async def transcribe_ws(
 
                 audio_buffer.extend(audio_data)
                 audio_buffer_frames += frames
+                audio_history.extend(audio_data)
+                total_audio_frames_received += frames
+
+                bytes_per_frame = audio_channels * audio_sample_width
+                history_limit_frames = int(
+                    audio_sample_rate * PROCESSING_WINDOW_SECONDS
+                )
+                history_limit_bytes = history_limit_frames * bytes_per_frame
+                if len(audio_history) > history_limit_bytes:
+                    del audio_history[: len(audio_history) - history_limit_bytes]
 
                 buffer_duration = audio_buffer_frames / audio_sample_rate
 
                 if buffer_duration >= PROCESSING_WINDOW_SECONDS:
+                    processed_before = processed_windows
                     success = await process_audio_buffer()
 
                     if not success:
@@ -560,8 +717,26 @@ async def transcribe_ws(
                         )
                         return
 
-                    audio_buffer.clear()
-                    audio_buffer_frames = 0
+                    if processed_windows > processed_before:
+                        committed_audio_frames = max(
+                            committed_audio_frames,
+                            total_audio_frames_received
+                            - int(
+                                audio_sample_rate
+                                * WINDOW_TAIL_HOLDBACK_SECONDS
+                            ),
+                        )
+
+                    audio_overlap_frames = min(
+                        int(audio_sample_rate * AUDIO_WINDOW_OVERLAP_SECONDS),
+                        audio_buffer_frames,
+                    )
+                    overlap_bytes = audio_overlap_frames * bytes_per_frame
+                    if overlap_bytes:
+                        audio_buffer[:] = audio_buffer[-overlap_bytes:]
+                    else:
+                        audio_buffer.clear()
+                    audio_buffer_frames = audio_overlap_frames
 
             except Exception:
                 logger.exception(
@@ -607,6 +782,9 @@ async def transcribe_ws(
         )
 
     finally:
+        audio_history.clear()
+        audio_buffer.clear()
+
         try:
             for filename in os.listdir(work_dir):
                 os.remove(

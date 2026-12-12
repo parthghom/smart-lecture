@@ -8,6 +8,14 @@ from app.utils.logger import get_logger
 logger = get_logger(__name__)
 
 
+def _roles_conflict(role_a, role_b):
+    return (
+        role_a in {"Teacher", "Student"}
+        and role_b in {"Teacher", "Student"}
+        and role_a != role_b
+    )
+
+
 def _best_diarization_segment(start, end, diarization_segments):
     best_segment = None
     best_overlap = 0.0
@@ -54,11 +62,43 @@ def assign_role_to_word(word, diarization_segments):
     return best_segment.get("role") if best_segment else None
 
 
-def align_transcript(transcription, diarization_segments):
+def align_transcript(
+    transcription,
+    diarization_segments,
+    discard_before_seconds: float = 0.0,
+    discard_after_seconds: float | None = None,
+):
     aligned_segments = []
 
     for segment in transcription.get("segments", []):
         words = segment.get("words", [])
+
+        if discard_before_seconds > 0:
+            if words:
+                # The first few seconds of each later audio window were already
+                # transcribed in the previous window. Keep a word that crosses
+                # the boundary so short words are not lost.
+                words = [
+                    word for word in words
+                    if word.get("end", 0) > discard_before_seconds
+                ]
+                if not words:
+                    continue
+            elif segment["end"] <= discard_before_seconds:
+                continue
+
+        if discard_after_seconds is not None:
+            if words:
+                # Hold the end of a live window for the next overlapping
+                # window, which has more context to identify a turn change.
+                words = [
+                    word for word in words
+                    if word.get("start", 0) < discard_after_seconds
+                ]
+                if not words:
+                    continue
+            elif segment["start"] >= discard_after_seconds:
+                continue
 
         if not words:
             speaker = assign_speaker_to_word(
@@ -95,6 +135,7 @@ def align_transcript(transcription, diarization_segments):
                 word,
                 diarization_segments,
             )
+            word_role = assign_role_to_word(word, diarization_segments)
 
             word_text = word["text"].strip()
 
@@ -106,17 +147,17 @@ def align_transcript(transcription, diarization_segments):
                 current_words = [word_text]
                 current_start = word["start"]
                 current_end = word["end"]
-                current_role = assign_role_to_word(word, diarization_segments)
+                current_role = word_role
                 continue
 
-            if speaker == current_speaker:
+            if (
+                speaker == current_speaker
+                and not _roles_conflict(current_role, word_role)
+            ):
                 current_words.append(word_text)
                 current_end = word["end"]
-                word_role = assign_role_to_word(word, diarization_segments)
                 if current_role is None:
                     current_role = word_role
-                elif word_role is not None and word_role != current_role:
-                    current_role = None
                 continue
 
             aligned_segments.append(
@@ -133,7 +174,7 @@ def align_transcript(transcription, diarization_segments):
             current_words = [word_text]
             current_start = word["start"]
             current_end = word["end"]
-            current_role = assign_role_to_word(word, diarization_segments)
+            current_role = word_role
 
         if current_speaker is not None and current_words:
             aligned_segments.append(
@@ -158,13 +199,17 @@ def merge_speaker_segments(aligned_segments):
     for current in aligned_segments[1:]:
         previous = merged[-1]
 
-        if current["speaker"] == previous["speaker"]:
+        if (
+            current["speaker"] == previous["speaker"]
+            and not _roles_conflict(
+                previous.get("role"),
+                current.get("role"),
+            )
+        ):
             previous["end"] = current["end"]
             previous["text"] = previous["text"].strip() + " " + current["text"].strip()
             if previous.get("role") is None:
                 previous["role"] = current.get("role")
-            elif current.get("role") is not None and current["role"] != previous["role"]:
-                previous["role"] = None
         else:
             merged.append(current.copy())
 

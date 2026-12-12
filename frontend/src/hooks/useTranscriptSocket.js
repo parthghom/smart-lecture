@@ -300,6 +300,69 @@ export function useTranscriptSocket() {
     }
   }, []);
 
+  const flushPendingAudioFrame = useCallback(async () => {
+    if (windowTimerRef.current) {
+      clearInterval(windowTimerRef.current);
+      windowTimerRef.current = null;
+    }
+
+    const processor = processorNodeRef.current;
+    const audioContext = audioContextRef.current;
+
+    if (
+      !processor ||
+      !audioContext ||
+      audioContext.state !== "running"
+    ) {
+      return;
+    }
+
+    await new Promise((resolve) => {
+      const previousHandler = processor.onaudioprocess;
+      let timeoutId = null;
+      let finished = false;
+
+      const finish = () => {
+        if (finished) {
+          return;
+        }
+
+        finished = true;
+
+        if (timeoutId) {
+          clearTimeout(timeoutId);
+        }
+
+        if (processor.onaudioprocess === wrappedHandler) {
+          processor.onaudioprocess = previousHandler;
+        }
+
+        resolve();
+      };
+
+      const wrappedHandler = (event) => {
+        try {
+          previousHandler?.(event);
+        } finally {
+          finish();
+        }
+      };
+
+      processor.onaudioprocess = wrappedHandler;
+
+      const quantumMs = Math.ceil(
+        ((processor.bufferSize || 4096) /
+          audioContext.sampleRate) *
+          1000
+      );
+
+      timeoutId = setTimeout(
+        finish,
+        Math.min(250, Math.max(100, quantumMs + 50))
+      );
+    });
+  }, []);
+
   const clearAudioBuffers = useCallback(() => {
     audioChunksRef.current = [];
     overlapTailRef.current =
@@ -703,6 +766,7 @@ export function useTranscriptSocket() {
 
       const stopOperation =
         (async () => {
+          await flushPendingAudioFrame();
           freezeAudioCapture();
           clearConnectionTimers();
 
@@ -827,6 +891,7 @@ export function useTranscriptSocket() {
       clearAudioBuffers,
       clearConnectionTimers,
       closeSocket,
+      flushPendingAudioFrame,
       freezeAudioCapture,
       resolveStopAck,
       saveDuration,

@@ -35,12 +35,34 @@ def transcribe_wav(wav_path: str, language: str = "auto") -> dict:
     segments with word-level timestamps.
     """
 
+    source_language = None if language == "auto" else language
     segments, info = _model.transcribe(
         wav_path,
-        language=None if language == "auto" else language,
-        task="translate",
+        language=source_language,
+        task="transcribe",
         vad_filter=True,
         word_timestamps=True,
+    )
+
+    # Whisper's translate task can paraphrase or distort words in English.
+    # Transcribe English verbatim, and only run the English translation task
+    # when automatic language detection finds a non-English source.
+    task = "transcribe"
+    if info.language != "en":
+        task = "translate"
+        segments, info = _model.transcribe(
+            wav_path,
+            language=info.language,
+            task=task,
+            vad_filter=True,
+            word_timestamps=True,
+        )
+
+    logger.info(
+        "Transcribing audio detected_language=%s task=%s confidence=%.3f",
+        info.language,
+        task,
+        info.language_probability,
     )
 
     transcript_segments = []

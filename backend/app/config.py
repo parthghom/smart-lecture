@@ -14,7 +14,7 @@ WHISPER_LANGUAGE = None
 # --- Audio chunking ---
 # Frontend sends one MediaRecorder chunk every TIMESLICE_MS (see frontend/app.js).
 # The backend accumulates CHUNK_WINDOW_SECONDS worth of chunks before transcribing.
-CHUNK_WINDOW_SECONDS = 15
+CHUNK_WINDOW_SECONDS = 30
 
 # --- CORS ---
 ALLOWED_ORIGINS = ["*"]  # tighten this to your frontend's actual origin in production

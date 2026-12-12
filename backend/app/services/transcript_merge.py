@@ -20,31 +20,35 @@ def merge_transcripts(previous_text: str, new_text: str) -> str:
     if not new_text:
         return ""
 
-    previous_words = normalize_words(previous_text)
-    new_words = normalize_words(new_text)
+    previous_matches = list(re.finditer(r"\b[\w']+\b", previous_text))
+    new_matches = list(re.finditer(r"\b[\w']+\b", new_text))
 
-    if not previous_words or not new_words:
+    if not previous_matches or not new_matches:
         return new_text.strip()
 
     max_overlap = min(
-        len(previous_words),
-        len(new_words),
-        80,
+        len(previous_matches),
+        len(new_matches),
+        40,
     )
 
     best_overlap = 0
 
-    for size in range(max_overlap, 2, -1):
-        if previous_words[-size:] == new_words[:size]:
+    for size in range(max_overlap, 0, -1):
+        previous_words = [
+            match.group(0).lower()
+            for match in previous_matches[-size:]
+        ]
+        new_words = [
+            match.group(0).lower()
+            for match in new_matches[:size]
+        ]
+        if previous_words == new_words:
             best_overlap = size
             break
 
     if best_overlap == 0:
         return new_text.strip()
 
-    remaining_words = new_words[best_overlap:]
-
-    if not remaining_words:
-        return ""
-
-    return " ".join(remaining_words)
+    remaining = new_text[new_matches[best_overlap - 1].end():]
+    return remaining.lstrip(" \t,;:.!?—-…\r\n").strip()

@@ -56,7 +56,7 @@ class SpeakerEmbeddingService:
 
 TEACHER_MATCH_THRESHOLD = 0.78
 STUDENT_NON_MATCH_THRESHOLD = 0.60
-MIN_ROLE_SPEECH_SECONDS = 2.5
+MIN_ROLE_SPEECH_SECONDS = 1.5
 
 
 def classify_speaker_role(embedding, teacher_embedding, speech_duration):
