@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from "react";
-import { FileText, PanelLeft, Sparkles } from "lucide-react";
+import { lazy, Suspense, useState, useEffect, useCallback, useRef } from "react";
+import { FileText, HelpCircle, PanelLeft, Sparkles } from "lucide-react";
 import { useTranscriptSocket } from "./hooks/useTranscriptSocket";
 import { api } from "./api";
 import { useAuth } from "./auth/AuthProvider";
@@ -12,6 +12,8 @@ import SmartNotesPanel from "./components/SmartNotesPanel";
 import UploadsPanel from "./components/UploadsPanel";
 import ConfirmModal from "./components/ConfirmModal";
 import TeacherEnrollmentDialog from "./components/TeacherEnrollmentDialog";
+
+const QuestionsPanel = lazy(() => import("./components/QuestionsPanel"));
 
 function App() {
   const { loading, session, signOut, user } = useAuth();
@@ -375,10 +377,35 @@ function App() {
                 <Sparkles size={14} />
                 Smart Notes
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={workspaceView === "questions"}
+                className={workspaceView === "questions" ? "active" : ""}
+                onClick={() => setWorkspaceView("questions")}
+                disabled={isCaptureActive}
+                title={isCaptureActive ? "Stop capture before opening Questions" : "Questions"}
+              >
+                <HelpCircle size={14} />
+                Questions
+              </button>
             </div>
           )}
 
-          {workspaceView === "notes" && activeLectureId ? (
+          {workspaceView === "questions" && activeLectureId ? (
+            <Suspense fallback={<div className="questions-loading">Opening Questions…</div>}>
+              <QuestionsPanel
+                activeLectureId={activeLectureId}
+                activeSubjectId={activeSubjectId}
+                activeLectureTitle={activeLectureTitle}
+                transcript={transcriptLectureId === activeLectureId ? transcript : []}
+                isTranscriptLoading={transcriptIsLoading}
+                isCaptureActive={isCaptureActive}
+                materialsRefreshToken={materialsRefreshToken}
+                onShowEvidence={handleShowEvidence}
+              />
+            </Suspense>
+          ) : workspaceView === "notes" && activeLectureId ? (
             <SmartNotesPanel
               activeLectureId={activeLectureId}
               transcript={transcript}

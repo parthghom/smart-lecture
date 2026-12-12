@@ -282,6 +282,52 @@ def create_lecture_note_for_user(
     return result.data[0] if result.data else None
 
 
+def list_lecture_question_sets_for_user(
+    client: Client, user_id: str, lecture_id: int
+):
+    """Return newest-first question sets for an owned lecture."""
+    if get_owned_lecture(client, user_id, lecture_id) is None:
+        return None
+    return (
+        client.table("lecture_question_sets")
+        .select("*")
+        .eq("lecture_id", lecture_id)
+        .order("created_at", desc=True)
+        .execute()
+        .data
+    )
+
+
+def create_lecture_question_set_for_user(
+    client: Client,
+    user_id: str,
+    lecture_id: int,
+    content: dict,
+    provider: str,
+    model: str,
+    source_entry_count: int,
+    source_fingerprint: str,
+):
+    """Save a generated question set only when the lecture belongs to the user."""
+    if get_owned_lecture(client, user_id, lecture_id) is None:
+        return None
+    result = (
+        client.table("lecture_question_sets")
+        .insert(
+            {
+                "lecture_id": lecture_id,
+                "content": content,
+                "provider": provider,
+                "model": model,
+                "source_entry_count": source_entry_count,
+                "source_fingerprint": source_fingerprint,
+            }
+        )
+        .execute()
+    )
+    return result.data[0] if result.data else None
+
+
 def delete_lecture_for_user(client: Client, user_id: str, lecture_id: int) -> bool:
     if get_owned_lecture(client, user_id, lecture_id) is None:
         return False

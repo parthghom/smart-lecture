@@ -48,6 +48,13 @@ export const api = {
   getLectureNotes: (lectureId) => request(`/lectures/${lectureId}/notes`),
   generateLectureNotes: (lectureId) =>
     request(`/lectures/${lectureId}/notes/generate`, { method: "POST" }),
+  getLectureQuestionSets: (lectureId) =>
+    request(`/lectures/${lectureId}/questions`),
+  generateLectureQuestionSet: (lectureId, options) =>
+    request(`/lectures/${lectureId}/questions/generate`, {
+      method: "POST",
+      body: JSON.stringify(options),
+    }),
   renameLecture: (lectureId, title) =>
     request(`/lectures/${lectureId}/title`, {
       method: "PATCH",
